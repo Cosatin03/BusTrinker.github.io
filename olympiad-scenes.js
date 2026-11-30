@@ -1,6 +1,6 @@
 import { color as rouletteColor } from "./roulette-core.js";
-import { mount3D } from "./olympiad-3d.js?v=arena4";
-import { cardLabel, blackjackValue } from "./olympiad-core.js?v=arena4";
+import { mount3D } from "./olympiad-3d.js?v=arena5";
+import { cardLabel, blackjackValue } from "./olympiad-core.js?v=arena5";
 const $ = (tag, cls, text) => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -466,6 +466,7 @@ function mines(game, anim) {
 function rps(anim, preview, players = []) {
   const icons = { Schere: "✌", Stein: "✊", Papier: "✋" };
   const board = $("div", "os-rps-board");
+  board.append(text("os-rps-countdown", preview ? "BEREIT" : "AUFDECKEN"));
   for (const [side, result] of [
     ...(anim?.entries
       ? anim.entries.map((x) => [

@@ -71,14 +71,27 @@ async function motion(page, id, index) {
   );
   const body = scene.locator(".os-stage-body").first();
   const before = await body.screenshot({ timeout: 15000 });
-  await page.waitForFunction(
-    () =>
-      Number(document.querySelector(".os-cinematic")?.dataset.elapsed) > 850,
-    {},
-    { timeout: 25000 },
-  );
-  const after = await body.screenshot({ timeout: 15000 });
-  assert.ok(!before.equals(after), `no visible pixel change: ${id}`);
+  const initial = await scene.evaluate((el) => ({
+    elapsed: Number(el.dataset.elapsed || 0),
+    duration: Number(el.dataset.duration),
+  }));
+  let changed = false;
+  // Sampling multiple distinct moments avoids confusing a periodic animation with a static one.
+  for (const delta of [300, 620, 950]) {
+    const target = Math.min(initial.duration - 180, initial.elapsed + delta);
+    await page.waitForFunction(
+      (t) =>
+        Number(document.querySelector(".os-cinematic")?.dataset.elapsed) > t,
+      target,
+      { timeout: 25000 },
+    );
+    const frame = await body.screenshot({ timeout: 15000 });
+    if (!before.equals(frame)) {
+      changed = true;
+      break;
+    }
+  }
+  assert.ok(changed, `no visible pixel change: ${id}`);
   if (["slots", "coin", "dice", "horse", "roulette"].includes(id))
     await page.screenshot({
       path: resolve(results, `arena-live-${id}-${index}.png`),

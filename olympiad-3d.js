@@ -1,5 +1,5 @@
 import * as T from "./vendor/three/three.module.min.js";
-import { createRouletteScene } from "./roulette-scene.js?v=arena4";
+import { createRouletteScene } from "./roulette-scene.js?v=arena5";
 const live = new Set();
 export function dispose3D() {
   for (const close of [...live]) close();

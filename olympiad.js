@@ -1,4 +1,4 @@
-import { dispose3D } from "./olympiad-3d.js?v=arena4";
+import { dispose3D } from "./olympiad-3d.js?v=arena5";
 import {
   GAMES,
   isGroup,
@@ -8,8 +8,8 @@ import {
   cardLabel,
   blackjackValue,
   VERSION,
-} from "./olympiad-core.js?v=arena4";
-import { OlympiadStore } from "./olympiad-store.js?v=arena4";
+} from "./olympiad-core.js?v=arena5";
+import { OlympiadStore } from "./olympiad-store.js?v=arena5";
 import {
   getIdentity,
   readSaved,
@@ -26,7 +26,7 @@ import {
   scratchTicket,
   doorBoard,
   memoryCard,
-} from "./olympiad-scenes.js?v=arena4";
+} from "./olympiad-scenes.js?v=arena5";
 const KEY = "bustrinker.olympiad.v1",
   ONLINE = "bustrinker.olympiad.online.v1";
 const app = document.querySelector("#app"),
@@ -1030,6 +1030,7 @@ function animate(box, anim, key, game = state.game) {
   box.append(scene);
   if (playing) {
     scene.classList.add("os-cinematic");
+    scene.dataset.duration = String(duration);
     const intro = el("div", "os-cinema-intro");
     intro.append(
       el(
@@ -1070,6 +1071,7 @@ function animate(box, anim, key, game = state.game) {
       meter: meter.firstChild,
       count,
       base: entry.elapsed,
+      rpsCount: scene.querySelector(".os-rps-countdown"),
     };
   } else if (duration > 0) {
     box.append(
@@ -1134,6 +1136,13 @@ function tickPlayback() {
       } catch {}
     }
     root.dataset.elapsed = String(Math.round(entry.elapsed));
+    if (a.rpsCount) {
+      const word =
+        entry.elapsed < 1400
+          ? String(Math.max(1, 3 - Math.floor(entry.elapsed / 466.67)))
+          : "AUFDECKEN";
+      if (a.rpsCount.textContent !== word) a.rpsCount.textContent = word;
+    }
     const percent = Math.round((entry.elapsed / duration) * 100);
     a.meter.style.width = `${percent}%`;
     a.count.textContent = `${percent} %`;

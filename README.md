@@ -111,3 +111,7 @@ die Schluckmenge nicht automatisch. Alle Aufgaben lassen sich ohne Strafe übers
 ### Mäxchen
 
 `maexchen.html`: Online-Mäxchen für 2–10 Personen mit Raum-ID, verdeckten 3D-Physikwürfeln, Bluffen und Anzweifeln. Regeln, technische Details und die vor Veröffentlichung erforderliche Firestore-Freigabe stehen in [docs/maexchen.md](docs/maexchen.md).
+
+### Trinkspielolympiade
+
+`trinkspielolympiade.html`: 22 Disziplinen mit virtuellen Punkten, Reihum- und Gruppenrunden, Spielauswahl, Teamwertung, Plinko- und Blackjack-Duell-Jokern. Lokal oder über eine Online-Lobby mit 2–10 Geräten; siehe [Regeln, Tests und Firebase-Einrichtung](docs/olympiad.md).

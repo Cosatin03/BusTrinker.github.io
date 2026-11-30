@@ -9,7 +9,7 @@
   id: 'mein-spiel',
   title: 'Mein Spiel',
   subtitle: 'KURZE BESCHREIBUNG',
-  mode: 'local', // 'online' für eigene Geräte mit Lobby
+  mode: 'local', // 'online' für eigene Geräte mit Lobby, 'both' für beide Varianten
   players: '2–8 Spieler',
   duration: 'Ein Gerät',
   href: 'mein-spiel.html',

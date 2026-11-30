@@ -1778,3 +1778,5 @@ dialog .muted {
   object-fit: cover;
   object-position: center;
 }
+
+.game-art.olympiad{background:radial-gradient(circle at 22% 50%,#395c4b,#142b26);display:flex;justify-content:center;align-items:center}.olympiad .ol-cover-icon{font-size:72px;line-height:1;filter:drop-shadow(0 8px 6px #0005)}

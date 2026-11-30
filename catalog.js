@@ -11,7 +11,7 @@ function render() {
   const query = search.value.trim().toLocaleLowerCase("de");
   const matches = games.filter(
     (game) =>
-      (filter === "all" || game.mode === filter) &&
+      (filter === "all" || game.mode === filter || game.mode === "both") &&
       `${game.title} ${game.description} ${game.tags.join(" ")}`
         .toLocaleLowerCase("de")
         .includes(query),
@@ -22,7 +22,9 @@ function render() {
     const tile = element("article", `game-tile ${game.color}`);
     const art = element("div", `game-art ${game.illustration}`);
     art.setAttribute("aria-hidden", "true");
-    if (game.illustration === "maexchen") {
+    if (game.illustration === "olympiad") {
+      art.append(element("span", "ol-cover-icon", "🏆"), element("span", "art-stamp", "22 DISZIPLINEN"));
+    } else if (game.illustration === "maexchen") {
       art.append(element("span", "art-arrows", "⚁ ⚀"), element("span", "art-stamp", "GLAUBST DU MIR?"));
     } else if (game.illustration === "cshake") {
       const cover = element("img", "cshake-cover");
@@ -104,6 +106,8 @@ document.querySelectorAll("[data-filter]").forEach((button) =>
 );
 search.addEventListener("input", render);
 render();
+const olympiad = readSaved("bustrinker.olympiad.v1");
+const activeOlympiad = olympiad?.version === 1 && ["play", "summary"].includes(olympiad.phase);
 const ladders = readSaved("bustrinker.ladders.v1");
 const activeLadders =
   ladders?.version === 1 &&
@@ -114,14 +118,14 @@ const session = loadSession(),
   roulette = readSaved("bustrinker.roulette.v1"),
   ring = readSaved("bustrinker.ring-of-fire.v1");
 if (
-  activeLadders ||
+  activeOlympiad || activeLadders ||
   session ||
   local?.state ||
   roulette?.state ||
   (ring && ring.phase !== "finished")
 ) {
   document.querySelector("#resume-area").hidden = false;
-  document.querySelector("#resume-label").textContent = activeLadders
+  document.querySelector("#resume-label").textContent = activeOlympiad ? "Trinkspielolympiade" : activeLadders
     ? "Rutschen & Leitern"
     : session
       ? `BusTrinker · ${session.roomCode}`
@@ -131,10 +135,10 @@ if (
           ? "Roulette"
           : "Höher / Tiefer";
   document.querySelector("#resume-description").textContent =
-    !activeLadders && session
+    !activeOlympiad && !activeLadders && session
       ? "Mit deinen Karten und deinem bisherigen Punktestand weiterspielen."
       : "Euer Spielstand ist auf diesem Gerät gespeichert.";
-  document.querySelector("#resume-link").href = activeLadders
+  document.querySelector("#resume-link").href = activeOlympiad ? "trinkspielolympiade.html" : activeLadders
     ? "ladders.html"
     : session
       ? "bustrinker.html"

@@ -137,7 +137,7 @@ try {
   const menu = await pageAt(1440);
   await menu.goto(base);
   await menu.locator(".game-tile").first().waitFor();
-  assert.equal(await menu.locator(".game-tile").count(), 7);
+  assert.equal(await menu.locator(".game-tile").count(), 8);
   await noOverflow(menu);
   await menu.screenshot({
     path: resolve(results, "menu-desktop.png"),
@@ -150,10 +150,72 @@ try {
     fullPage: true,
   });
   await menu.getByRole("button", { name: "Ein Gerät", exact: true }).click();
-  assert.equal(await menu.locator(".game-tile").count(), 4);
+  assert.equal(await menu.locator(".game-tile").count(), 5);
   await menu.locator("#game-search").fill("nichts");
   await menu.locator("#no-games").waitFor();
   console.log("PASS collection filters, mobile/desktop layout");
+
+  const olympiad = await pageAt(320);
+  await olympiad.goto(base + "/trinkspielolympiade.html");
+  await olympiad.getByRole("button", { name: "Spielegalerie" }).click();
+  assert.equal(await olympiad.locator(".ol-tile").count(), 22);
+  await olympiad.locator(".ol-tile").filter({hasText: "Münzwurf"}).getByRole("button").click();
+  await olympiad.getByLabel("Spieler 1", {exact:true}).fill("Alex mit langem Namen");
+  await olympiad.getByLabel("Spieler 2", {exact:true}).fill("Kim");
+  await olympiad.getByRole("button", {name:"Olympiade starten",exact:true}).click();
+  await olympiad.getByRole("button", {name:"Alex mit langem Namen ist bereit"}).click();
+  await olympiad.getByRole("button", {name:"Kopf",exact:true}).click();
+  await olympiad.getByRole("button", {name:"Einsatz setzen"}).click();
+  await olympiad.reload();
+  await olympiad.getByRole("button", {name:"Gespeicherte Olympiade fortsetzen"}).click();
+  await olympiad.getByRole("button", {name:"Kim ist bereit"}).click();
+  await olympiad.getByRole("button", {name:"Zahl",exact:true}).click();
+  await olympiad.getByRole("button", {name:"Einsatz setzen"}).click();
+  await olympiad.locator(".ol-coin-disc").waitFor();
+  await olympiad.getByRole("button", {name:"Endauswertung",exact:true}).waitFor();
+  await noOverflow(olympiad);
+  await olympiad.screenshot({path:resolve(results,"olympiad-summary-mobile.png"),fullPage:true});
+  await olympiad.getByText("Alex mit langem Namen · Punkte & Joker",{exact:true}).click();
+  await olympiad.getByRole("button", {name:"Alex mit langem Namen · Plinko-Joker"}).click();
+  await olympiad.locator(".ol-ball").waitFor();
+  await olympiad.getByRole("button", {name:"Weiter",exact:true}).click();
+  await olympiad.getByRole("button", {name:"Endauswertung",exact:true}).waitFor();
+  await olympiad.getByRole("button", {name:"Endauswertung",exact:true}).click();
+  await olympiad.getByRole("heading", {name:"🏆 Endauswertung"}).waitFor();
+  await olympiad.setViewportSize({width:1440,height:900});
+  await noOverflow(olympiad);
+  console.log("PASS Olympiade local group turn, reload, coin animation and final result");
+
+  const olympiadHost = await pageAt(), olympiadGuest = await pageAt();
+  for(const page of [olympiadHost,olympiadGuest]) await page.goto(base+"/trinkspielolympiade.html");
+  await olympiadHost.getByRole("button",{name:"Spielegalerie"}).click();
+  await olympiadHost.locator(".ol-tile").filter({hasText:"Pferderennen"}).getByRole("button").click();
+  await olympiadHost.getByRole("button",{name:"Zurück",exact:true}).click();
+  for(const [page,name] of [[olympiadHost,"Host"],[olympiadGuest,"Gast"]]) {
+    await page.getByRole("button",{name:"Online-Multiplayer"}).click();
+    await page.getByLabel("Dein Name").fill(name);
+  }
+  await olympiadHost.getByRole("button",{name:"Raum erstellen"}).click();
+  const roomHeading=olympiadHost.getByRole("heading",{name:/^Raum [A-Z0-9]{6}$/});
+  await roomHeading.waitFor();
+  const olympiadCode=(await roomHeading.textContent()).slice(-6);
+  await olympiadGuest.getByLabel("Raum-Code").fill(olympiadCode);
+  await olympiadGuest.getByRole("button",{name:"Raum beitreten"}).click();
+  await olympiadHost.getByRole("button",{name:"Olympiade starten"}).click();
+  await Promise.all([olympiadHost,olympiadGuest].map(async page=>{
+    await page.getByRole("button",{name:"🏇 Pferd 1",exact:true}).click();
+    await page.getByRole("button",{name:"Einsatz setzen"}).click();
+  }));
+  await olympiadHost.locator(".ol-horse-runner").first().waitFor();
+  await olympiadGuest.locator(".ol-horse-runner").first().waitFor();
+  await olympiadHost.getByRole("button",{name:"Endauswertung"}).waitFor();
+  await olympiadGuest.reload();
+  await olympiadGuest.getByRole("button",{name:/Online-Raum .* fortsetzen/}).click();
+  await olympiadGuest.locator(".ol-horse-runner").first().waitFor();
+  await olympiadHost.getByRole("button",{name:"Endauswertung"}).click();
+  await olympiadGuest.getByRole("heading",{name:"🏆 Endauswertung"}).waitFor();
+  await noOverflow(olympiadGuest);
+  console.log("PASS Olympiade online concurrent bets, shared racing result, resume and final ranking");
 
   const fire = await pageAt();
   await fire.goto(base + '/ring-of-fire.html');

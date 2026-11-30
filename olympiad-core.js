@@ -362,12 +362,19 @@ function summary(s) {
 function advance(s, rng) {
   const g = s.game;
   g.index++;
+  g.animation = null;
   g.stage = g.id === "scratch" ? "scratch" : "bet";
   if (g.index >= g.ids.length) {
     summary(s);
     return;
   }
   if (g.id === "scratch") newTicket(g, rng);
+}
+// Keep the authoritative result in the room until its visual sequence is shown.
+// A separate continue action is required; this also survives reloads and reconnects.
+function reveal(g, animation) {
+  g.animation = animation;
+  g.stage = "reveal";
 }
 function draw(g) {
   fail(g.cards.length > 0, "Keine Karten mehr.");
@@ -402,7 +409,7 @@ function scoreChoice(g, rng) {
       const n = rand(rng, 37);
       winner = n === 0 ? "Grün" : n % 2 ? "Rot" : "Schwarz";
       detail = `${n} · ${winner}`;
-      anim = { type: "roulette", winner };
+      anim = { type: "roulette", winner, number: n };
       if (!n) mult = 5;
       break;
     }
@@ -428,38 +435,45 @@ function scoreChoice(g, rng) {
       winner =
         id === "suit" ? SUITS[Math.floor(c / 13)] : c < 26 ? "Rot" : "Schwarz";
       detail = cardLabel(c);
+      anim = { type: "draw-card", card: c, game: id };
       break;
     }
     case "range": {
       const n = 1 + rand(rng, 9);
       winner = choices.range[Math.floor((n - 1) / 3)];
       detail = `Zahl ${n}`;
+      anim = { type: "number", number: n };
       break;
     }
     case "bingo": {
       const values = shuffle(rng, choices.bingo).slice(0, 3);
       winner = values;
       detail = values.join(" · ");
+      anim = { type: "bingo", values };
       break;
     }
     case "slots": {
       const values = Array.from({ length: 3 }, () => pick(rng, SYMBOLS));
       winner = values.filter((v) => values.filter((x) => x === v).length >= 2);
       detail = values.join(" ");
+      anim = { type: "slots", values };
       mult = new Set(values).size === 1 ? 4 : 2;
       break;
     }
     case "treasure":
       winner = pick(rng, choices.treasure);
       detail = `Schatz in Kiste ${winner}`;
+      anim = { type: "treasure", winner };
       break;
     case "target":
       winner = pick(rng, choices.target);
       detail = `Treffer: ${winner}`;
+      anim = { type: "target", winner };
       break;
     case "match":
       winner = g.memory;
       detail = `Gesucht: ${winner}`;
+      anim = { type: "match", winner };
       break;
   }
   return { winner, detail, anim, mult };
@@ -535,7 +549,7 @@ function bankEnd(s, rng) {
     `${h.map(cardLabel).join(" ")} (${blackjackValue(h)}) · Bank ${g.bank.map(cardLabel).join(" ")} (${blackjackValue(g.bank)})`,
   );
   g.lastHand = { hand: h, bank: g.bank };
-  advance(s, rng);
+  reveal(g, { type: "blackjack", hand: h, bank: g.bank });
 }
 function turnBet(s, id, c, rng) {
   const g = s.game,
@@ -575,7 +589,8 @@ function turnBet(s, id, c, rng) {
   }
   let outcome,
     mult = 2,
-    detail;
+    detail,
+    animation;
   if (g.id === "higher") {
     const old = g.reference,
       next = draw(g);
@@ -589,6 +604,7 @@ function turnBet(s, id, c, rng) {
     mult = actual === "gleich" ? 3 : 2;
     detail = `${cardLabel(old)} → ${cardLabel(next)} (${actual})`;
     g.reference = next;
+    animation = { type: "higher", old, next, actual, choice: c.choice };
   } else if (g.id === "mines") {
     g.opened.push(c.choice);
     outcome = c.choice === g.mine ? "loss" : "win";
@@ -596,21 +612,32 @@ function turnBet(s, id, c, rng) {
       outcome === "loss"
         ? `Feld ${c.choice}: Mine`
         : `Feld ${c.choice}: sicher`;
-    if (outcome === "loss") g.mine = "";
+    animation = {
+      type: "mines",
+      field: c.choice,
+      hit: outcome === "loss",
+      opened: [...g.opened],
+    };
+    if (outcome === "loss") {
+      g.hitMine = c.choice;
+      g.mine = "";
+    }
   } else if (g.id === "rps") {
     const bank = pick(rng, choices.rps);
     const diff =
       (choices.rps.indexOf(c.choice) - choices.rps.indexOf(bank) + 3) % 3;
     outcome = diff === 0 ? "tie" : diff === 1 ? "win" : "loss";
     detail = `${c.choice} gegen ${bank}`;
+    animation = { type: "rps", choice: c.choice, bank };
   } else {
     const r = scoreChoice(g, rng);
     outcome = [r.winner].flat().includes(c.choice) ? "win" : "loss";
     mult = r.mult;
     detail = r.detail;
+    animation = { ...r.anim, choice: c.choice };
   }
   result(s, id, c.stake, outcome, mult, detail);
-  advance(s, rng);
+  reveal(g, animation);
 }
 function settleDuel(s) {
   const j = s.joker,
@@ -841,6 +868,13 @@ export function transition(state, id, cmd, rng = Math.random) {
         );
         turnBet(s, id, cmd, rng);
         break;
+      case "continue":
+        fail(
+          s.phase === "play" && g.stage === "reveal" && current(s) === id,
+          "Die Auswertung ist nicht verfügbar.",
+        );
+        advance(s, rng);
+        break;
       case "hit":
       case "stand":
         fail(
@@ -943,7 +977,12 @@ export function transition(state, id, cmd, rng = Math.random) {
             2,
             `Schatz hinter Tür ${g.prize}`,
           );
-          advance(s, rng);
+          reveal(g, {
+            type: "doors",
+            winner: g.prize,
+            selected,
+            empty: g.empty,
+          });
         }
         break;
       case "memorized":
@@ -969,7 +1008,7 @@ export function transition(state, id, cmd, rng = Math.random) {
           2,
           `Gesucht: ${g.memory}`,
         );
-        advance(s, rng);
+        reveal(g, { type: "match", winner: g.memory, choice: cmd.choice });
         break;
       default:
         throw new Error("Unbekannte Aktion.");

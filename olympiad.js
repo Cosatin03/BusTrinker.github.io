@@ -7,8 +7,8 @@ import {
   cardLabel,
   blackjackValue,
   VERSION,
-} from "./olympiad-core.js";
-import { OlympiadStore } from "./olympiad-store.js";
+} from "./olympiad-core.js?v=visuals2";
+import { OlympiadStore } from "./olympiad-store.js?v=visuals2";
 import {
   getIdentity,
   readSaved,
@@ -17,6 +17,15 @@ import {
   normalizeCode,
 } from "./session.js";
 import { element } from "./cards.js";
+import {
+  sceneDuration,
+  scenePreview,
+  resultScene,
+  blackjackTable,
+  scratchTicket,
+  doorBoard,
+  memoryCard,
+} from "./olympiad-scenes.js?v=visuals2";
 const KEY = "bustrinker.olympiad.v1",
   ONLINE = "bustrinker.olympiad.online.v1";
 const app = document.querySelector("#app"),
@@ -557,14 +566,6 @@ function lobby() {
   );
   app.append(box);
 }
-function hand(cards) {
-  const r = el("div", "ol-cards");
-  cards.forEach((c) => {
-    const text = cardLabel(c);
-    r.append(el("span", `ol-card ${/[♥♦]/.test(text) ? "red" : ""}`, text));
-  });
-  return r;
-}
 function available(id) {
   const g = state.game;
   return (
@@ -581,7 +582,6 @@ function betUI(box, id) {
   const opts = ["doors", "match"].includes(g.id) ? [] : optionList(state, id);
   stake = Math.max(1, Math.min(stake, max));
   if (!opts.includes(choice)) choice = "";
-  if (g.id === "higher") box.append(p("Vorherige Karte"), hand([g.reference]));
   if (g.id === "highcard") {
     const secret = button("Karte gedrückt halten", () => {}, {
       cls: "ol-secret",
@@ -610,33 +610,65 @@ function betUI(box, id) {
     secret.onkeyup = hide;
     box.append(secret);
   }
-  if (opts.length) {
-    const list = el("div", "ol-choice-grid");
-    opts.forEach((opt) => {
-      const text =
-        g.id === "horse"
-          ? `🏇 Pferd ${opt}`
-          : g.id === "mines"
-            ? `▧ ${opt}`
-            : g.id === "treasure"
-              ? `🧰 ${opt}`
-              : opt;
-      const b = button(
-        text,
-        () => {
-          choice = opt;
-          list.querySelectorAll("button").forEach((x) => {
-            x.classList.toggle("selected", x === b);
-            x.setAttribute("aria-pressed", String(x === b));
-          });
-          confirmBet.disabled = false;
-        },
-        { cls: choice === opt ? "selected" : "" },
-      );
-      b.setAttribute("aria-pressed", String(choice === opt));
-      list.append(b);
+  const lever = box.querySelector("button.os-lever");
+  const selectedButtons = [];
+  const selectOption = (opt) => {
+    choice = opt;
+    selectedButtons.forEach((b) => {
+      const selected = b.dataset.option === opt;
+      b.classList.toggle("selected", selected);
+      b.setAttribute("aria-pressed", String(selected));
     });
-    box.append(list);
+    confirmBet.disabled = false;
+    if (lever) lever.disabled = false;
+  };
+  if (opts.length) {
+    const sceneControls = [
+      ...box.querySelectorAll("button[data-option]"),
+    ].filter((b) => opts.includes(b.dataset.option));
+    if (sceneControls.length === opts.length) {
+      for (const b of sceneControls) {
+        b.disabled = busy;
+        b.classList.toggle("selected", choice === b.dataset.option);
+        b.setAttribute("aria-pressed", String(choice === b.dataset.option));
+        b.onclick = () => selectOption(b.dataset.option);
+        selectedButtons.push(b);
+      }
+      box.append(p("Wähle direkt auf der Spielfläche."));
+    } else {
+      const list = el("div", `ol-choice-grid os-choice-${g.id}`);
+      opts.forEach((opt) => {
+        const icons = {
+          "★": "⭐",
+          "●": "🔔",
+          "♥": "🍒",
+          "♦": "💎",
+          "♣": "🍀",
+        };
+        const label =
+          g.id === "horse"
+            ? `🏇 Pferd ${opt}`
+            : g.id === "slots"
+              ? icons[opt]
+              : g.id === "rps"
+                ? `${{ Schere: "✌", Stein: "✊", Papier: "✋" }[opt]} ${opt}`
+                : opt;
+        const b = button(label, () => selectOption(opt), {
+          cls: choice === opt ? "selected" : "",
+        });
+        b.dataset.option = opt;
+        b.setAttribute("aria-pressed", String(choice === opt));
+        if (["slots", "rps"].includes(g.id)) b.setAttribute("aria-label", opt);
+        if (g.id === "horse")
+          b.style.setProperty(
+            "--horse-color",
+            ["#f4bb53", "#54d5cd", "#ff786d", "#9d9bfa"][Number(opt) - 1],
+          );
+        selectedButtons.push(b);
+        list.append(b);
+      });
+      box.append(list);
+    }
   }
   const stakeRow = el("div", "ol-stakes");
   const value = el("output", "", `${stake} P`);
@@ -655,14 +687,22 @@ function betUI(box, id) {
   adjust(stake);
   stakeRow.append(minus, value, plus, slider);
   const confirmBet = button(
-    "Einsatz setzen",
+    g.id === "slots" ? "Einsatz setzen · Walzen starten" : "Einsatz setzen",
     () => {
       const chosen = choice;
       choice = "";
       send(id, "bet", { stake, choice: chosen });
     },
-    { primary: true, disabled: opts.length > 0 && !choice },
+    {
+      primary: true,
+      disabled: opts.length > 0 && !choice,
+      cls: g.id === "slots" ? "os-slot-cta" : "",
+    },
   );
+  if (lever) {
+    lever.disabled = confirmBet.disabled;
+    lever.onclick = () => confirmBet.click();
+  }
   box.append(p("Dein Einsatz · 1–10 Punkte"), stakeRow, confirmBet);
 }
 function play() {
@@ -680,6 +720,59 @@ function play() {
     `${(state.round / state.settings.rounds) * 100}%`,
   );
   box.append(bar);
+  if (g.stage === "reveal") {
+    const turnId = g.ids[g.index],
+      turn = player(turnId);
+    box.append(el("div", "ol-turn", `${turn.name} · Entscheidung`));
+    const playing = animate(
+      box,
+      g.animation,
+      `turn:${state.round}:${g.index}:${g.results.length}`,
+    );
+    if (!playing) {
+      const result = g.results.at(-1);
+      const outcome = el("div", `os-outcome ${result.outcome}`);
+      outcome.append(
+        el(
+          "span",
+          "os-outcome-label",
+          result.outcome === "win"
+            ? "GEWONNEN"
+            : result.outcome === "loss"
+              ? "VERLOREN"
+              : "UNENTSCHIEDEN",
+        ),
+        el(
+          "strong",
+          "os-outcome-points",
+          `${result.delta > 0 ? "+" : ""}${result.delta} P`,
+        ),
+        el("span", "os-outcome-detail", result.detail),
+      );
+      box.append(outcome);
+      if (mode === "local" || uid === turnId)
+        box.append(
+          button(
+            "Weiter zum nächsten Spieler",
+            () => send(turnId, "continue"),
+            { primary: true },
+          ),
+        );
+      else box.append(p(`${turn.name} schließt die Auswertung ab …`));
+    } else box.append(p("Ergebnis wird aufgedeckt …"));
+    app.append(box);
+    if (!playing) {
+      const stats = section("Aktueller Stand");
+      ranking(stats);
+      app.append(stats);
+    }
+    return;
+  }
+  // The game table is present before anyone places a bet, also on waiting phones.
+  if (g.stage === "bet") {
+    const preview = scenePreview(g, state.players);
+    if (preview) box.append(preview);
+  }
   if (GROUP.includes(g.id))
     box.append(
       p(`${Object.keys(g.bets).length} / ${g.ids.length} Einsätze bestätigt`),
@@ -720,43 +813,16 @@ function play() {
     } else if (g.stage === "bet") betUI(box, id);
     else if (g.stage === "blackjack") {
       box.append(
-        p(`Deine Hand · ${blackjackValue(g.hand)}`),
-        hand(g.hand),
-        p("Bank · eine Karte verdeckt"),
-        hand([g.bank[0]]),
+        blackjackTable(g.hand, g.bank, { reveal: false, playerName: me.name }),
         row(
           button("Karte ziehen", () => send(id, "hit")),
           button("Halten", () => send(id, "stand"), { primary: true }),
         ),
       );
     } else if (g.stage === "scratch") {
-      const tiles = el("div", "ol-choice-grid");
-      g.ticket.values.forEach((v, i) => {
-        const tile = button(
-          g.ticket.open.includes(i) ? v : "▧ Aufreiben",
-          () => send(id, "scratch", { field: i }),
-          { disabled: g.ticket.open.includes(i), cls: "ol-scratch" },
-        );
-        let origin = null;
-        tile.onpointerdown = (e) => {
-          origin = { x: e.clientX, y: e.clientY };
-          tile.setPointerCapture?.(e.pointerId);
-        };
-        tile.onpointermove = (e) => {
-          if (
-            origin &&
-            Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 18
-          ) {
-            origin = null;
-            send(id, "scratch", { field: i });
-          }
-        };
-        tile.onpointerup = tile.onpointercancel = () => {
-          origin = null;
-        };
-        tiles.append(tile);
-      });
-      box.append(tiles);
+      box.append(
+        scratchTicket(g.ticket, (field) => send(id, "scratch", { field })),
+      );
       if (g.ticket.open.length === 3)
         box.append(
           p(
@@ -773,14 +839,12 @@ function play() {
         );
     } else if (g.stage === "door-choice") {
       box.append(
-        row(
-          ...["1", "2", "3"].map((choice) =>
-            button(`🚪 ${choice}`, () => send(id, "door", { choice })),
-          ),
-        ),
+        doorBoard({}, (choice) => send(id, "door", { choice })),
+        p("Tippe auf eine Tür."),
       );
     } else if (g.stage === "door-final") {
       box.append(
+        doorBoard(g),
         p(`Tür ${g.empty} ist leer. Du hast Tür ${g.selected}.`),
         row(
           button("Bleiben", () => send(id, "door-final", { choice: "stay" })),
@@ -793,16 +857,22 @@ function play() {
       );
     } else if (g.stage === "memorize") {
       box.append(
-        el("div", "ol-memory", g.memory),
+        memoryCard(g.memory),
         button("Gemerkte Karte verdecken", () => send(id, "memorized"), {
           primary: true,
         }),
       );
     } else if (g.stage === "memory-choice") {
       box.append(
+        memoryCard(null, true),
         row(
           ...["★", "●", "♥", "♦", "♣"].map((choice) =>
-            button(choice, () => send(id, "memory", { choice })),
+            button(
+              { "★": "⭐", "●": "🔔", "♥": "🍒", "♦": "💎", "♣": "🍀" }[
+                choice
+              ],
+              () => send(id, "memory", { choice }),
+            ),
           ),
         ),
       );
@@ -822,132 +892,19 @@ function play() {
   app.append(stats);
 }
 function animate(box, anim, key) {
-  if (!anim) return;
-  const durations = {
-    horse: 6500,
-    coin: 1800,
-    dice: 2200,
-    wheel: 3000,
-    roulette: 2800,
-    cards: 700,
-    plinko: 3000,
-  };
-  const duration = durations[anim.type] || 0;
+  if (!anim) return false;
+  const duration = matchMedia("(prefers-reduced-motion: reduce)").matches
+    ? 0
+    : sceneDuration[anim.type] || 0;
   key = `${state.match}:${key}`;
   if (!animationStarts.has(key)) {
     animationStarts.set(key, Date.now());
     clearTimeout(animationTimer);
-    animationTimer = setTimeout(render, duration);
+    if (duration) animationTimer = setTimeout(render, duration + 50);
   }
   const elapsed = Date.now() - animationStarts.get(key),
     playing = elapsed < duration;
-  const arena = el(
-    "div",
-    `ol-animation ${playing ? "running" : ""} ol-${anim.type}`,
-  );
-  arena.style.setProperty("--elapsed", `-${elapsed}ms`);
-  if (anim.type === "horse") {
-    for (let i = 1; i <= 4; i++) {
-      const lane = el("div", "ol-lane");
-      lane.append(el("span", "", `#${i}`));
-      const runner = el(
-        "span",
-        `ol-horse-runner ${String(i) === anim.winner ? "winner" : ""}`,
-        "🏇",
-      );
-      runner.style.setProperty(
-        "--end",
-        String(i) === anim.winner ? "100%" : `${78 + i * 3}%`,
-      );
-      runner.style.setProperty("--delay", `${i * 90}ms`);
-      lane.append(runner);
-      arena.append(lane);
-    }
-  } else if (anim.type === "coin") {
-    const coin = el(
-      "div",
-      `ol-coin-disc ${anim.winner === "Zahl" ? "tails" : ""}`,
-    );
-    coin.append(el("span", "front", "K"), el("span", "back", "Z"));
-    arena.append(coin);
-  } else if (anim.type === "dice") {
-    anim.values.forEach((n, i) => {
-      const die = el("span", "ol-die", "⚀⚁⚂⚃⚄⚅"[n - 1]);
-      die.style.animationDelay = `${i * 650 - elapsed}ms`;
-      arena.append(die);
-    });
-  } else if (anim.type === "wheel") {
-    const wheel = el("div", "ol-wheel-disc");
-    const ids = state.game.ids,
-      n = ids.length,
-      colors = ["#dafa7a", "#ecc2a8", "#7ba8df", "#8ccef0", "#d4a3e8"];
-    wheel.style.background = `conic-gradient(${ids.map((id, i) => `${colors[i % colors.length]} ${(i * 360) / n}deg ${((i + 1) * 360) / n}deg`).join(",")})`;
-    wheel.style.setProperty(
-      "--rotate",
-      `${1440 - ((ids.indexOf(anim.winner) + 0.5) * 360) / n}deg`,
-    );
-    ids.forEach((id, i) => {
-      const name = el("span", "ol-wheel-label", player(id).name);
-      name.style.transform = `rotate(${((i + 0.5) * 360) / n}deg) translateY(-73px) rotate(-90deg)`;
-      wheel.append(name);
-    });
-    arena.append(el("span", "ol-pointer", "▼"), wheel);
-  } else if (anim.type === "roulette") {
-    arena.append(
-      el("span", "ol-roulette-disc", "◉"),
-      el("strong", "", playing ? "Dreht …" : anim.winner),
-    );
-  } else if (anim.type === "cards") {
-    state.game.ids.forEach((id) => {
-      const tile = el(
-        "div",
-        state.game.results.find((r) => r.id === id)?.outcome === "win"
-          ? "ol-winning-card"
-          : "",
-      );
-      tile.append(hand([state.game.secret[id]]), p(player(id).name));
-      arena.append(tile);
-    });
-  } else if (anim.type === "plinko") {
-    const board = el("div", "ol-plinko-board");
-    for (let r = 0; r < 8; r++) {
-      const pins = el("div", "ol-pins");
-      for (let k = 0; k <= r; k++) pins.append(el("i"));
-      board.append(pins);
-    }
-    const ball = el("span", "ol-ball", "●");
-    let x = 0;
-    const keyframes = [{ left: "50%", top: "0%" }];
-    anim.path.forEach((right, i) => {
-      x += right ? 1 : -1;
-      keyframes.push({ left: `${50 + x * 5}%`, top: `${(i + 1) * 10.5}%` });
-    });
-    board.append(ball);
-    arena.append(
-      board,
-      row(
-        ...[3, 2, 0.5, 1, 0.5, 1, 0.5, 2, 3].map((x) =>
-          el("span", "ol-bin", `×${x}`),
-        ),
-      ),
-    );
-    if (playing)
-      requestAnimationFrame(() => {
-        if (ball.isConnected) {
-          const a = ball.animate(keyframes, {
-            duration,
-            fill: "forwards",
-            easing: "linear",
-          });
-          a.currentTime = elapsed;
-        }
-      });
-    else {
-      ball.style.left = keyframes.at(-1).left;
-      ball.style.top = keyframes.at(-1).top;
-    }
-  }
-  box.append(arena);
+  box.append(resultScene(anim, state.game, state.players, playing, elapsed));
   return playing;
 }
 function distributor(box, from) {
@@ -1028,8 +985,11 @@ function jokerUI(box) {
     box.append(p(`Einsatz: ${j.stake} P · ${player(j.turn).name} ist dran`));
     if (mode === "local" || uid === j.turn) {
       box.append(
-        hand(j.hands[j.turn]),
-        p(`${blackjackValue(j.hands[j.turn])} Augen`),
+        blackjackTable(j.hands[j.turn], [null, null], {
+          reveal: false,
+          playerName: player(j.turn).name,
+          bankName: "GEGNER · VERDECKT",
+        }),
         row(
           button("Ziehen", () => send(j.turn, "duel-hit")),
           button("Halten", () => send(j.turn, "duel-stand"), { primary: true }),
@@ -1043,10 +1003,11 @@ function jokerUI(box) {
           ? "Unentschieden"
           : `${j.outcome === "win" ? a.name : b.name} gewinnt ${j.stake} Punkte.`,
       ),
-      p(`${a.name} · ${blackjackValue(j.hands[a.id])}`),
-      hand(j.hands[a.id]),
-      p(`${b.name} · ${blackjackValue(j.hands[b.id])}`),
-      hand(j.hands[b.id]),
+      blackjackTable(j.hands[a.id], j.hands[b.id], {
+        reveal: true,
+        playerName: a.name,
+        bankName: b.name,
+      }),
     );
     if (host() || uid === j.challenger)
       box.append(
@@ -1216,7 +1177,10 @@ function finished() {
   );
   app.append(box);
 }
+let lastRenderedArena = "";
 function render() {
+  document.body.dataset.olView =
+    view === "game" && state?.phase !== "lobby" ? "game" : view;
   app.replaceChildren();
   if (view === "home") home();
   else if (view === "settings" || view === "setup") setup();
@@ -1236,6 +1200,24 @@ function render() {
     if (state.phase !== "lobby")
       app.append(button("Spielansicht verlassen", exit));
   }
+  const moving = app.querySelector(".os-scene.running");
+  const arenaKey =
+    moving && state
+      ? `${state.match}:${state.round}:${state.phase}:${state.game?.index}:${state.joker?.challenger || ""}`
+      : "";
+  if (arenaKey && lastRenderedArena !== arenaKey) {
+    requestAnimationFrame(
+      () =>
+        moving.isConnected &&
+        moving.scrollIntoView({
+          block: "center",
+          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? "instant"
+            : "smooth",
+        }),
+    );
+  }
+  lastRenderedArena = arenaKey;
 }
 window.addEventListener("offline", () => {
   if (mode === "online") {

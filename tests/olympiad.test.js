@@ -37,6 +37,9 @@ function run(s) {
       case "bet":
         s = go(s, id, "bet", { stake: 1, choice: optionList(s, id)[0] || "" });
         break;
+      case "reveal":
+        s = go(s, id, "continue");
+        break;
       case "blackjack":
         s = go(s, id, "stand");
         break;
@@ -228,4 +231,26 @@ test("Punktespende kann weder Neustarts farmen noch Duellgewinn erneut verteilen
   s = go(s, a, "joker-close");
   assert.equal(s.players[0].duelLocked, 1);
   assert.throws(() => go(s, a, "gift", { to: b, amount: 2 }));
+});
+
+test("Einzelspiel-Auflösung wartet auf Weitergabe und verbucht den Einsatz nur einmal", () => {
+  let s = createLocal(
+    ["A", "B"],
+    { capital: 5, enabled: ["slots"], rounds: 1 },
+    seeded(17),
+  );
+  const [a, b] = s.game.ids;
+  s = go(s, a, "bet", { stake: 2, choice: "★" }, () => 0);
+  assert.equal(s.game.stage, "reveal");
+  assert.equal(s.game.animation.type, "slots");
+  assert.deepEqual(s.game.animation.values, ["★", "★", "★"]);
+  const balance = s.players[0].balance;
+  assert.equal(balance, 13);
+  assert.throws(() => go(s, a, "bet", { stake: 2, choice: "★" }));
+  assert.throws(() => go(s, b, "continue"));
+  s = go(JSON.parse(JSON.stringify(s)), a, "continue");
+  assert.equal(s.game.index, 1);
+  assert.equal(s.game.stage, "bet");
+  assert.equal(s.players[0].balance, balance);
+  assert.equal(s.game.results.length, 1);
 });

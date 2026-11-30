@@ -19,3 +19,9 @@ Vor produktiver Online-Nutzung muss Firebase im bestehenden Projekt Zugriffe fü
 ## Tests
 
 `npm test` testet den vollständigen Ablauf aller Disziplinen mit zehn Spielern sowie Kontostände, Blackjack, Wiederbelebung, Joker und konkurrierende Online-Einsätze. `npm run test:browser` nutzt getrennte Browserkontexte mit der In-Memory-Firestore-Testbrücke. Der Produktionsdatenbestand wird nicht verändert.
+
+## Visuelle Arenen
+
+Jede Disziplin besitzt eine eigene responsive Spielfläche. Ergebnisse werden durch die Engine ermittelt und anschließend über die animierte Arena dargestellt: Slot-Walzen mit drei unabhängigen Stopps und korrekter Gewinnlinie, 3D-Würfel/Münze, SVG-Pferderennen, Roulette/Rad, Karten, Schatzkisten, Türen, Zielscheibe, Zahlenband und Bingo-Trommel. Rubbellose haben eine abreibbare Canvas-Schicht (auch per Tipp bedienbar). Einzelspiele warten in der persistierten Auflösungsphase auf die Weitergabe; Netzwerk- oder Reload-Rennen führen nicht zu einer zweiten Buchung. Die Einstellung für reduzierte Bewegung überspringt die Auflösungslaufzeit.
+
+`node tests/olympiad-visuals-browser.mjs` prüft alle 22 Arenen, 320-Pixel-Ansichten, die sichtbare Slot-Gewinnlinie, die tatsächliche Bewegung der Walzen, Reloads und das Abreiben der Lose.

@@ -1,4 +1,9 @@
-import { createLobby, transition, seeded, VERSION } from "./olympiad-core.js";
+import {
+  createLobby,
+  transition,
+  seeded,
+  VERSION,
+} from "./olympiad-core.js?v=visuals2";
 export class OlympiadStore {
   constructor(db) {
     this.db = db;

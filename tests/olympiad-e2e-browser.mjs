@@ -69,8 +69,35 @@ async function motion(page, id, index) {
       Math.abs(size.top) < 2,
     `not fullscreen: ${id} ${JSON.stringify(size)}`,
   );
-  const body = scene.locator(".os-stage-body").first();
-  const before = await body.screenshot({ timeout: 15000 });
+  // Capture the visible arena directly. Locator screenshots wait for a stable layout,
+  // which can cause the capture to miss a short, continuously moving scene.
+  const capture = async () => {
+    const clip = await page.evaluate(() => {
+      const r = document
+        .querySelector(".os-cinematic .os-stage-body")
+        ?.getBoundingClientRect();
+      if (!r) return null;
+      const x = Math.max(0, Math.floor(r.left)),
+        y = Math.max(0, Math.floor(r.top));
+      return {
+        x,
+        y,
+        width: Math.min(innerWidth - x, Math.floor(r.width)),
+        height: Math.min(innerHeight - y, Math.floor(r.height)),
+      };
+    });
+    assert.ok(
+      clip && clip.width > 0 && clip.height > 0,
+      "arena must be visible while capturing",
+    );
+    return page.screenshot({
+      clip,
+      timeout: 15000,
+      animations: "allow",
+      scale: "css",
+    });
+  };
+  const before = await capture();
   const initial = await scene.evaluate((el) => ({
     elapsed: Number(el.dataset.elapsed || 0),
     duration: Number(el.dataset.duration),
@@ -85,7 +112,7 @@ async function motion(page, id, index) {
       target,
       { timeout: 25000 },
     );
-    const frame = await body.screenshot({ timeout: 15000 });
+    const frame = await capture();
     if (!before.equals(frame)) {
       changed = true;
       break;

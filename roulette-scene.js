@@ -4,7 +4,12 @@ import { roulettePose, restingAngle } from "./roulette-motion.js";
 const TAU = Math.PI * 2,
   STEP = TAU / 37;
 const palette = { red: 0xa52c39, black: 0x18272b, green: 0x08785d };
-export function createRouletteScene(host, onFailure, onMotion = () => {}) {
+export function createRouletteScene(
+  host,
+  onFailure,
+  onMotion = () => {},
+  options = {},
+) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -200,8 +205,12 @@ export function createRouletteScene(host, onFailure, onMotion = () => {}) {
     const spinning = state?.phase === "spinning";
     const previous = state?.history?.[state.phase === "result" ? 1 : 0] ?? 0;
     const outcome = state?.outcome ?? state?.history?.[0] ?? 0;
-    const elapsed = state ? Date.now() - state.startedAt : 0;
-    const moving = spinning && !reduced.matches;
+    const elapsed = options.elapsed
+      ? options.elapsed()
+      : state
+        ? Date.now() - state.startedAt
+        : 0;
+    const moving = spinning && (options.forceMotion || !reduced.matches);
     const pose = moving
       ? roulettePose(outcome, elapsed, state.settings.duration, previous)
       : {

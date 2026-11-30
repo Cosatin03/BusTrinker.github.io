@@ -85,7 +85,7 @@ async function pageAt(s, width = 390) {
   });
   await context.route("https://fonts.**/*", (r) => r.abort());
   const page = await context.newPage();
-  page.setDefaultTimeout(12000);
+  page.setDefaultTimeout(25000);
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(base);
   await page.evaluate(
@@ -187,7 +187,9 @@ try {
   await scratch.getByRole("button", { name: "Alex ist bereit" }).click();
   assert.equal(await scratch.locator(".os-scratch-foil").count(), 3);
   await scratch.getByRole("button", { name: "Feld 1 aufreiben" }).click();
-  assert.equal(await scratch.locator(".os-scratch-foil").count(), 2);
+  await scratch.waitForFunction(
+    () => document.querySelectorAll(".os-scratch-foil").length === 2,
+  );
   const field = scratch.getByRole("button", { name: "Feld 2 aufreiben" });
   const r = await field.boundingBox();
   await scratch.mouse.move(r.x + r.width * 0.15, r.y + r.height * 0.25);

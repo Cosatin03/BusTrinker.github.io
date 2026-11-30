@@ -2095,7 +2095,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .os-scene * {
+  body:not([data-ol-motion="full"]) .os-scene * {
     animation-duration: 0.01ms !important;
     animation-delay: 0ms !important;
     transition-duration: 0ms !important;
@@ -2283,4 +2283,273 @@ body[data-ol-view="game"] .ol-hero h1 span {
 }
 .os-rps-board {
   grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+}
+/* Dedicated presentation instead of an inline result tile. Animations are driven by the visible frame clock. */
+body.ol-cinema-active {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.os-scene.os-cinematic {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 18px;
+  padding: max(16px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    color-mix(in srgb, var(--accent) 15%, #142a24),
+    #071512 78%
+  );
+  overflow: hidden;
+  box-shadow: none;
+}
+.os-cinematic .os-stage-top {
+  font-size: clamp(13px, 3vw, 19px);
+  padding: 14px 0;
+  max-width: 850px;
+  width: 100%;
+  justify-self: center;
+}
+.os-cinematic .os-status {
+  font-size: 10px;
+}
+.os-cinematic .os-stage-body {
+  min-height: 0;
+  width: 100%;
+  max-width: 850px;
+  margin: auto;
+  overflow: visible;
+  align-self: center;
+}
+.os-cinematic .os-stage-body > * {
+  max-width: 100%;
+}
+.os-cinematic .os-progress {
+  display: none;
+}
+.os-cinema-controls {
+  width: 100%;
+  max-width: 850px;
+  justify-self: center;
+  display: grid;
+  gap: 12px;
+}
+.os-cinema-meter {
+  height: 7px;
+  border-radius: 99px;
+  background: #ffffff18;
+  overflow: hidden;
+}
+.os-cinema-meter i {
+  display: block;
+  width: 0;
+  background: var(--accent);
+  height: 100%;
+  border-radius: 99px;
+}
+.os-cinema-controls .ol-row {
+  justify-content: space-between;
+}
+.os-cinema-count {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.os-skip {
+  max-width: 165px;
+  min-height: 40px !important;
+  font-size: 13px !important;
+  padding: 7px 12px !important;
+}
+.os-replay {
+  min-height: 43px;
+  font-size: 13px;
+}
+.os-cinematic .os-machine {
+  --cell: clamp(50px, 13vw, 96px);
+  width: min(100%, 500px);
+  max-width: 500px;
+}
+.os-cinematic .os-race-track {
+  width: min(100%, 820px);
+}
+.os-cinematic .os-race-lane {
+  height: clamp(62px, 13vw, 105px);
+}
+.os-cinematic .os-horse-runner.ol-horse-runner {
+  --runner: clamp(82px, 24vw, 145px);
+}
+.os-cinematic .os-wheel-wrap,
+.os-cinematic .os-roulette-wheel {
+  --wheel: clamp(210px, 76vw, 440px);
+}
+.os-cinematic .os-webgl {
+  height: min(58dvh, 490px);
+  width: min(100%, 760px);
+}
+.os-cinematic .os-dice-table {
+  --side: clamp(54px, 15vw, 105px);
+  min-height: 240px;
+}
+.os-cinematic .os-coin,
+.os-cinematic .os-coin.ol-coin-disc {
+  width: 154px;
+  height: 154px;
+}
+.os-cinematic .os-cards,
+.os-cinematic .os-highcards {
+  width: 100%;
+}
+.os-cinematic .os-card {
+  width: clamp(59px, 17vw, 115px);
+}
+.os-cinematic .os-chests,
+.os-cinematic .os-door-row,
+.os-cinematic .os-bingo-body {
+  width: min(100%, 600px);
+}
+.os-cinematic .os-target-stage {
+  width: min(76%, 400px);
+}
+.os-cinematic .os-mine-grid {
+  width: min(100%, 540px);
+}
+.os-cinematic .os-rps-board {
+  width: min(100%, 650px);
+  max-height: 50dvh;
+  overflow: auto;
+}
+.os-cinematic .os-number-machine {
+  width: min(100%, 390px);
+  --ncell: 95px;
+}
+.os-cinematic .os-plinko-field {
+  height: min(52dvh, 380px);
+}
+.os-cinematic .os-stage-body > * {
+  max-height: 100%;
+}
+.os-cinematic .os-blackjack-table {
+  max-height: 58dvh;
+  overflow: auto;
+}
+.os-cinematic .os-stage-top,
+.os-cinematic .os-cinema-controls {
+  position: relative;
+  z-index: 3;
+}
+@media (max-height: 500px) {
+  .os-scene.os-cinematic {
+    gap: 6px;
+    padding: 8px 12px;
+  }
+  .os-cinematic .os-stage-top {
+    padding: 4px 0;
+  }
+  .os-cinematic .os-webgl {
+    height: 50dvh;
+  }
+  .os-cinematic .os-machine {
+    --cell: 42px;
+    max-width: 300px;
+  }
+  .os-cinematic .os-race-lane {
+    height: 35px;
+  }
+  .os-cinematic .os-wheel-wrap,
+  .os-cinematic .os-roulette-wheel {
+    --wheel: 145px;
+  }
+  .os-cinematic .os-cinema-controls {
+    gap: 3px;
+  }
+}
+.os-scratch-field.peeling .os-scratch-foil {
+  animation: os-foil-disappear 0.36s ease both;
+}
+.os-scratch-field.peeling .os-scratch-symbol {
+  animation: os-scratch-reveal 0.36s cubic-bezier(0.15, 0.65, 0.3, 1) both;
+}
+.os-scratch-field.peeling {
+  box-shadow: 0 0 13px #d4f2b3;
+}
+.os-scratch-fields.revealing button:not(.peeling):not(.scratched) {
+  opacity: 0.8;
+}
+
+.os-cinematic .os-stage-top {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+.os-cinema-intro {
+  grid-column: 1/-1;
+  display: grid;
+  gap: 4px;
+  padding: 12px 0 4px;
+  letter-spacing: normal;
+}
+.os-cinema-title {
+  font-family: "Space Grotesk", system-ui, sans-serif;
+  font-size: clamp(24px, 7vw, 40px);
+  line-height: 1.15;
+  color: #f6f5df;
+  letter-spacing: -0.04em;
+}
+.os-cinema-sub {
+  font-size: 10px;
+  color: #a9c4b5;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+.ol-decision-notice {
+  padding: 12px;
+  border-left: 4px solid #edc57e;
+  background: #4c3826;
+  border-radius: 9px;
+  color: #ffe6b4;
+  font-size: 14px;
+}
+.ol-group-progress {
+  font-weight: 700;
+  font-size: 13px;
+  color: #e0eece;
+  background: #1a3c32;
+  padding: 9px;
+  border-radius: 8px;
+}
+.os-scene.os-cinematic .os-webgl canvas {
+  touch-action: none;
+}
+.os-cinema-active .os-cinematic {
+  touch-action: pan-y;
+}
+.os-cinema-active .os-cinematic button {
+  touch-action: manipulation;
+}
+body[data-ol-motion="reduced"] .os-scene * {
+  animation: none !important;
+  transition: none !important;
+}
+@media (max-height: 500px) {
+  .os-cinema-intro {
+    padding: 2px 0;
+  }
+  .os-cinema-title {
+    font-size: 19px;
+  }
+  .os-cinema-sub {
+    font-size: 8px;
+  }
 }

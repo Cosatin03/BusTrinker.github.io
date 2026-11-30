@@ -1728,9 +1728,9 @@ dialog .muted {
   html {
     scroll-behavior: auto;
   }
-  *,
-  *::before,
-  *::after {
+  body:not([data-ol-motion="full"]) *,
+  body:not([data-ol-motion="full"]) *::before,
+  body:not([data-ol-motion="full"]) *::after {
     transition: none !important;
     animation: none !important;
   }

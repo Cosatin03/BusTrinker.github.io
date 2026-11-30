@@ -1,6 +1,6 @@
 import { color as rouletteColor } from "./roulette-core.js";
-import { mount3D } from "./olympiad-3d.js";
-import { cardLabel, blackjackValue } from "./olympiad-core.js?v=group3d3";
+import { mount3D } from "./olympiad-3d.js?v=arena4";
+import { cardLabel, blackjackValue } from "./olympiad-core.js?v=arena4";
 const $ = (tag, cls, text) => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -715,6 +715,8 @@ function plinko(anim, playing, elapsed) {
           fill: "forwards",
           easing: "linear",
         });
+        animation.olAbsolute = true;
+        animation.pause();
         animation.currentTime = Math.min(elapsed, sceneDuration.plinko - 450);
       }
     });
@@ -820,7 +822,7 @@ export function scenePreview(game, players) {
   } else body.append(getScene(type, { game, players, preview: true }));
   return root;
 }
-export function resultScene(anim, game, players, playing, elapsed) {
+export function resultScene(anim, game, players, playing, elapsed, clock) {
   const { root, body } = shell(anim.type, playing, elapsed, false);
   if (!playing) root.classList.add("resolved");
   body.append(
@@ -833,7 +835,8 @@ export function resultScene(anim, game, players, playing, elapsed) {
       preview: false,
     }),
   );
-  mount3D(root, anim, playing, elapsed, sceneDuration[anim.type] || 1);
+  root.dataset.ready = "true";
+  mount3D(root, anim, playing, elapsed, sceneDuration[anim.type] || 1, clock);
   return root;
 }
 export function scratchTicket(ticket, onReveal) {
@@ -844,6 +847,19 @@ export function scratchTicket(ticket, onReveal) {
   );
   const fields = $("div", "os-scratch-fields");
   const complete = ticket.open.length === 3;
+  let peeling = false;
+  const peel = (tile, i) => {
+    if (peeling) return;
+    peeling = true;
+    tile.classList.add("peeling");
+    fields.classList.add("revealing");
+    for (const field of fields.querySelectorAll("button"))
+      field.disabled = true;
+    const delay = document.body.dataset.olMotion === "full" ? 380 : 0;
+    setTimeout(() => {
+      if (tile.isConnected) onReveal(i);
+    }, delay);
+  };
   ticket.values.forEach((value, i) => {
     const open = ticket.open.includes(i),
       tile = $("button", `os-scratch-field ${open ? "scratched" : ""}`);
@@ -902,8 +918,7 @@ export function scratchTicket(ticket, onReveal) {
           last = [x, y];
           if (moved > 200 && !done) {
             done = true;
-            tile.classList.add("peeling");
-            onReveal(i);
+            peel(tile, i);
           }
         }
         tile.onpointerdown = (e) => {
@@ -923,11 +938,10 @@ export function scratchTicket(ticket, onReveal) {
         tile.onclick = (e) => {
           if (!done && (e.detail === 0 || moved < 8)) {
             done = true;
-            tile.classList.add("peeling");
-            onReveal(i);
+            peel(tile, i);
           }
         };
-      } else tile.onclick = () => onReveal(i);
+      } else tile.onclick = () => peel(tile, i);
     } else tile.append(text("os-scratch-open", "✓"));
     fields.append(tile);
   });

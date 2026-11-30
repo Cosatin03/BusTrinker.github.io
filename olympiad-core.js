@@ -602,6 +602,12 @@ function groupResult(s, rng) {
   } else {
     details = scoreChoice(g, rng);
     g.animation = details.anim;
+    if (g.id === "slots") {
+      const match = g.ids.find((id) =>
+        [details.winner].flat().includes(g.bets[id].choice),
+      );
+      if (match) g.animation.choice = g.bets[match].choice;
+    }
     g.detail = details.detail;
     scores = g.ids.map((id) => ({
       id,

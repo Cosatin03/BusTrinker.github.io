@@ -1,4 +1,4 @@
-import { dispose3D } from "./olympiad-3d.js";
+import { dispose3D } from "./olympiad-3d.js?v=arena4";
 import {
   GAMES,
   isGroup,
@@ -8,8 +8,8 @@ import {
   cardLabel,
   blackjackValue,
   VERSION,
-} from "./olympiad-core.js?v=group3d3";
-import { OlympiadStore } from "./olympiad-store.js?v=group3d3";
+} from "./olympiad-core.js?v=arena4";
+import { OlympiadStore } from "./olympiad-store.js?v=arena4";
 import {
   getIdentity,
   readSaved,
@@ -26,7 +26,7 @@ import {
   scratchTicket,
   doorBoard,
   memoryCard,
-} from "./olympiad-scenes.js?v=group3d3";
+} from "./olympiad-scenes.js?v=arena4";
 const KEY = "bustrinker.olympiad.v1",
   ONLINE = "bustrinker.olympiad.online.v1";
 const app = document.querySelector("#app"),
@@ -52,8 +52,11 @@ let state = null,
   stake = 1,
   choice = "",
   lastActor = "",
-  revealed = false,
-  animationTimer;
+  revealed = false;
+let motionMode = readSaved("olympiad.motion") || "full",
+  playbackFrame = 0,
+  activePlayback = null,
+  pendingSnapshot = null;
 const animationStarts = new Map();
 const title = (id) => GAMES.find((g) => g.id === id)?.title || id;
 const player = (id) => state.players.find((p) => p.id === id);
@@ -213,6 +216,20 @@ function settingsForm(box, { online = false, settings = config } = {}) {
   details.append(el("summary", "", "Spiele auswählen / ausschließen"), picker);
   box.append(details);
   if (!online) {
+    const motion = select(
+      [
+        ["full", "Vollständig (empfohlen)"],
+        ["system", "Systemeinstellung"],
+        ["reduced", "Reduziert"],
+      ],
+      motionMode,
+    );
+    motion.onchange = () => {
+      motionMode = motion.value;
+      save("olympiad.motion", motionMode);
+      applyMotion();
+    };
+    box.append(label("Spielanimationen", motion));
     const count = select(
       Array.from({ length: 9 }, (_, i) => [i + 2, `${i + 2} Spieler`]),
       names.length,
@@ -405,6 +422,16 @@ async function connect(target, name, action) {
         ) {
           disconnect();
           say("Raum wurde geschlossen.");
+          return;
+        }
+        if (
+          activePlayback &&
+          (next.round !== state.round ||
+            next.match !== state.match ||
+            next.phase === "finished")
+        ) {
+          if (!pendingSnapshot || next.revision > pendingSnapshot.revision)
+            pendingSnapshot = next;
           return;
         }
         const wasReady = onlineReady;
@@ -852,7 +879,8 @@ function play() {
   if (isGroup(g))
     box.append(
       p(
-        `${Object.keys(g.bets).length} / ${g.ids.length} Einsätze bestätigt · Start, sobald alle bereit sind`,
+        `${Object.keys(g.bets).length} / ${g.ids.length} Einsätze bestätigt · Die Animation startet automatisch, sobald alle gesetzt haben.`,
+        "ol-group-progress",
       ),
     );
   if (!me || !available(id)) {
@@ -974,21 +1002,148 @@ function play() {
   ranking(stats);
   app.append(stats);
 }
+function fullMotion() {
+  return (
+    motionMode === "full" ||
+    (motionMode === "system" &&
+      !matchMedia("(prefers-reduced-motion: reduce)").matches)
+  );
+}
+function applyMotion() {
+  document.body.dataset.olMotion = fullMotion() ? "full" : "reduced";
+}
 function animate(box, anim, key, game = state.game) {
   if (!anim) return false;
-  const duration = matchMedia("(prefers-reduced-motion: reduce)").matches
-    ? 0
-    : sceneDuration[anim.type] || 0;
+  const duration = fullMotion() ? sceneDuration[anim.type] || 0 : 0;
   key = `${state.match}:${key}`;
-  if (!animationStarts.has(key)) {
-    animationStarts.set(key, Date.now());
-    clearTimeout(animationTimer);
-    if (duration) animationTimer = setTimeout(render, duration + 50);
+  if (!animationStarts.has(key)) animationStarts.set(key, { elapsed: 0 });
+  const entry = animationStarts.get(key),
+    playing = entry.elapsed < duration;
+  const scene = resultScene(
+    anim,
+    game,
+    state.players,
+    playing,
+    entry.elapsed,
+    () => entry.elapsed,
+  );
+  box.append(scene);
+  if (playing) {
+    scene.classList.add("os-cinematic");
+    const intro = el("div", "os-cinema-intro");
+    intro.append(
+      el(
+        "strong",
+        "os-cinema-title",
+        anim.type === "plinko" ? "Plinko-Joker" : title(game.id),
+      ),
+      el(
+        "span",
+        "os-cinema-sub",
+        `RUNDE ${state.round} / ${state.settings.rounds} · ${isGroup(game) ? "GEMEINSAME AUFLÖSUNG" : "SPIELAUFLÖSUNG"}`,
+      ),
+    );
+    scene.querySelector(".os-stage-top").append(intro);
+    const bottom = el("div", "os-cinema-controls");
+    const meter = el("div", "os-cinema-meter");
+    meter.append(el("i"));
+    const count = el("span", "os-cinema-count", "0 %");
+    bottom.append(
+      meter,
+      row(
+        count,
+        button(
+          "Überspringen",
+          () => {
+            entry.elapsed = duration;
+            finishPlayback();
+          },
+          { cls: "os-skip" },
+        ),
+      ),
+    );
+    scene.append(bottom);
+    activePlayback = {
+      root: scene,
+      entry,
+      duration,
+      meter: meter.firstChild,
+      count,
+      base: entry.elapsed,
+    };
+  } else if (duration > 0) {
+    box.append(
+      button(
+        "Animation erneut ansehen",
+        () => {
+          animationStarts.delete(key);
+          render();
+        },
+        { cls: "os-replay" },
+      ),
+    );
   }
-  const elapsed = Date.now() - animationStarts.get(key),
-    playing = elapsed < duration;
-  box.append(resultScene(anim, game, state.players, playing, elapsed));
   return playing;
+}
+function finishPlayback() {
+  cancelAnimationFrame(playbackFrame);
+  activePlayback = null;
+  if (pendingSnapshot) {
+    const next = pendingSnapshot;
+    pendingSnapshot = null;
+    if (!state || next.revision > state.revision) state = next;
+  }
+  render();
+}
+function tickPlayback() {
+  const a = activePlayback;
+  if (!a) return;
+  const { root, entry, duration, base } = a;
+  let last = null,
+    animations = new Set();
+  const frame = (now) => {
+    if (activePlayback !== a || !root.isConnected) return;
+    if (document.hidden || root.dataset.ready !== "true") {
+      last = null;
+      playbackFrame = requestAnimationFrame(frame);
+      return;
+    }
+    const current =
+      typeof root.getAnimations === "function"
+        ? root.getAnimations({ subtree: true })
+        : [];
+    for (const motion of current) {
+      if (!animations.has(motion)) {
+        try {
+          motion.pause();
+          animations.add(motion);
+        } catch {}
+      }
+    }
+    if (last !== null)
+      entry.elapsed = Math.min(
+        duration,
+        entry.elapsed + Math.min(120, Math.max(0, now - last)),
+      );
+    last = now;
+    for (const motion of animations) {
+      try {
+        motion.currentTime = motion.olAbsolute
+          ? entry.elapsed
+          : entry.elapsed - base;
+      } catch {}
+    }
+    root.dataset.elapsed = String(Math.round(entry.elapsed));
+    const percent = Math.round((entry.elapsed / duration) * 100);
+    a.meter.style.width = `${percent}%`;
+    a.count.textContent = `${percent} %`;
+    if (entry.elapsed >= duration) {
+      finishPlayback();
+      return;
+    }
+    playbackFrame = requestAnimationFrame(frame);
+  };
+  playbackFrame = requestAnimationFrame(frame);
 }
 function distributor(box, from) {
   const targets = state.players.filter((x) => x.id !== from.id && x.active);
@@ -1111,6 +1266,15 @@ function summary() {
     return;
   }
   if (g.detail) box.append(el("h3", "", g.detail));
+  const empty = state.players.filter((p) => p.active && p.balance === 0);
+  if (empty.length)
+    box.append(
+      el(
+        "div",
+        "ol-decision-notice",
+        `${empty.map((p) => p.name).join(", ")}: Bitte zuerst mit 3 Punkten fortsetzen oder ausscheiden. Erst danach ist die nächste Runde möglich.`,
+      ),
+    );
   for (const r of g.results) {
     box.append(
       row(
@@ -1260,9 +1424,11 @@ function finished() {
   );
   app.append(box);
 }
-let lastRenderedArena = "";
 function render() {
+  cancelAnimationFrame(playbackFrame);
+  activePlayback = null;
   dispose3D();
+  applyMotion();
   document.body.dataset.olView =
     view === "game" && state?.phase !== "lobby" ? "game" : view;
   app.replaceChildren();
@@ -1284,24 +1450,8 @@ function render() {
     if (state.phase !== "lobby")
       app.append(button("Spielansicht verlassen", exit));
   }
-  const moving = app.querySelector(".os-scene.running");
-  const arenaKey =
-    moving && state
-      ? `${state.match}:${state.round}:${state.phase}:${state.game?.index}:${state.joker?.challenger || ""}`
-      : "";
-  if (arenaKey && lastRenderedArena !== arenaKey) {
-    requestAnimationFrame(
-      () =>
-        moving.isConnected &&
-        moving.scrollIntoView({
-          block: "center",
-          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
-            ? "instant"
-            : "smooth",
-        }),
-    );
-  }
-  lastRenderedArena = arenaKey;
+  document.body.classList.toggle("ol-cinema-active", !!activePlayback);
+  if (activePlayback) tickPlayback();
 }
 window.addEventListener("offline", () => {
   if (mode === "online") {

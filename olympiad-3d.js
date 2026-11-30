@@ -1,5 +1,5 @@
 import * as T from "./vendor/three/three.module.min.js";
-import { createRouletteScene } from "./roulette-scene.js";
+import { createRouletteScene } from "./roulette-scene.js?v=arena4";
 const live = new Set();
 export function dispose3D() {
   for (const close of [...live]) close();
@@ -221,12 +221,13 @@ function build(scene, camera, anim) {
       m.quaternion.copy(q);
     });
 }
-export function mount3D(root, anim, playing, elapsed, duration) {
+export function mount3D(root, anim, playing, elapsed, duration, clock) {
   if (
     !["dice", "coin", "plinko", "roulette"].includes(anim.type) ||
     (anim.type === "roulette" && !anim.standard)
   )
     return;
+  root.dataset.ready = "false";
   const body = root.querySelector(".os-stage-body");
   const host = document.createElement("div");
   host.className = "os-webgl";
@@ -261,6 +262,7 @@ export function mount3D(root, anim, playing, elapsed, duration) {
     }
     host.remove();
     body.classList.remove("has-webgl");
+    root.dataset.ready = "true";
   };
   let scene;
   live.add(close);
@@ -271,7 +273,12 @@ export function mount3D(root, anim, playing, elapsed, duration) {
     }
     try {
       if (anim.type === "roulette") {
-        roulette = createRouletteScene(host, fail);
+        roulette = createRouletteScene(
+          host,
+          fail,
+          undefined,
+          playing && clock ? { elapsed: clock, forceMotion: true } : undefined,
+        );
         roulette.update({
           phase: playing ? "spinning" : "result",
           outcome: anim.number,
@@ -282,6 +289,7 @@ export function mount3D(root, anim, playing, elapsed, duration) {
         });
         host.querySelector("canvas").dataset.scene = anim.type;
         body.classList.add("has-webgl");
+        root.dataset.ready = "true";
         return;
       }
       renderer = new T.WebGLRenderer({ antialias: true, alpha: false });
@@ -318,7 +326,9 @@ export function mount3D(root, anim, playing, elapsed, duration) {
           return;
         }
         const t = playing
-          ? clamp((elapsed + performance.now() - now) / duration)
+          ? clamp(
+              (clock ? clock() : elapsed + performance.now() - now) / duration,
+            )
           : 1;
         update(t);
         renderer.domElement.dataset.progress = String(t);
@@ -343,6 +353,7 @@ export function mount3D(root, anim, playing, elapsed, duration) {
       renderer.domElement.addEventListener("webglcontextlost", fail);
       body.classList.add("has-webgl");
       draw();
+      root.dataset.ready = "true";
     } catch {
       close();
     }

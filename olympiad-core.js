@@ -1,3 +1,4 @@
+import { color as rouletteColor } from "./roulette-core.js";
 export const VERSION = 1;
 export const GAMES = [
   [
@@ -24,7 +25,7 @@ export const GAMES = [
     "higher",
     "Höher / Tiefer",
     "↕",
-    "Tippe auf die nächste Karte. Gleich zählt dreifach.",
+    "Alle tippen auf dieselbe nächste Karte. Gleich zählt dreifach.",
   ],
   [
     "highcard",
@@ -42,7 +43,7 @@ export const GAMES = [
     "mines",
     "Minenfeld",
     "💎",
-    "Wähle reihum ein freies Feld. Eine Mine versteckt sich darunter.",
+    "Alle wählen ein Feld. Eine Mine versteckt sich darunter.",
   ],
   [
     "roulette",
@@ -98,7 +99,7 @@ export const GAMES = [
     "Merke dir das Symbol und wähle es anschließend aus.",
   ],
 ].map(([id, title, icon, description]) => ({ id, title, icon, description }));
-export const GROUP = [
+const LEGACY_GROUP = [
   "horse",
   "dice",
   "coin",
@@ -112,6 +113,30 @@ export const GROUP = [
   "range",
   "bingo",
 ];
+export const GROUP = [
+  ...LEGACY_GROUP,
+  "slots",
+  "rps",
+  "treasure",
+  "target",
+  "higher",
+  "mines",
+];
+export const isGroup = (game) => game?.group ?? LEGACY_GROUP.includes(game?.id);
+const PARALLEL = ["blackjack", "scratch", "doors", "match"];
+const PERSONAL_ACTIONS = new Set([
+  "bet",
+  "hit",
+  "stand",
+  "continue",
+  "scratch",
+  "buy",
+  "pass",
+  "door",
+  "door-final",
+  "memorized",
+  "memory",
+]);
 const SYMBOLS = ["★", "●", "♥", "♦", "♣"];
 const SUITS = ["♥", "♦", "♠", "♣"];
 const choices = {
@@ -224,6 +249,7 @@ const player = (id, name) => {
 export function createLobby(host, name, input) {
   return {
     version: VERSION,
+    online: true,
     revision: 0,
     host,
     phase: "lobby",
@@ -243,6 +269,7 @@ export function createLocal(names, input, rng = Math.random) {
     "2–10 Spieler erforderlich.",
   );
   const s = createLobby("local-0", names[0], input);
+  s.online = false;
   s.players = names.map((name, i) => player(`local-${i}`, name));
   return start(s, rng);
 }
@@ -313,6 +340,7 @@ function nextRound(s, rng) {
   const cards = deck(rng);
   s.game = {
     id,
+    group: GROUP.includes(id),
     ids: [...ids.slice(shift), ...ids.slice(0, shift)],
     index: 0,
     stage: id === "scratch" ? "scratch" : "bet",
@@ -329,6 +357,19 @@ function nextRound(s, rng) {
   const g = s.game;
   if (id === "highcard") for (const pid of g.ids) g.secret[pid] = g.cards.pop();
   if (id === "scratch") newTicket(g, rng);
+  if ((s.online ?? !s.host.startsWith("local-")) && PARALLEL.includes(id)) {
+    g.personal = Object.fromEntries(
+      g.ids.map((pid) => {
+        const turn = structuredClone(g);
+        turn.ids = [pid];
+        turn.index = 0;
+        turn.cards = deck(rng);
+        turn.reference = turn.cards.pop();
+        if (id === "scratch") newTicket(turn, rng);
+        return [pid, { revision: 0, done: false, game: turn }];
+      }),
+    );
+  }
   s.phase = "play";
   return s;
 }
@@ -407,9 +448,11 @@ function scoreChoice(g, rng) {
       break;
     case "roulette": {
       const n = rand(rng, 37);
-      winner = n === 0 ? "Grün" : n % 2 ? "Rot" : "Schwarz";
+      winner = { green: "Grün", red: "Rot", black: "Schwarz" }[
+        rouletteColor(n)
+      ];
       detail = `${n} · ${winner}`;
-      anim = { type: "roulette", winner, number: n };
+      anim = { type: "roulette", winner, number: n, standard: true };
       if (!n) mult = 5;
       break;
     }
@@ -502,6 +545,60 @@ function groupResult(s, rng) {
       detail: g.detail,
       mult: 2,
     }));
+  } else if (g.id === "higher") {
+    const old = g.reference,
+      next = draw(g);
+    const actual =
+      rank(next) === rank(old)
+        ? "gleich"
+        : rank(next) > rank(old)
+          ? "höher"
+          : "tiefer";
+    g.animation = { type: "higher", old, next, actual };
+    g.detail = `${cardLabel(old)} → ${cardLabel(next)} (${actual})`;
+    scores = g.ids.map((id) => ({
+      id,
+      win: g.bets[id].choice === actual,
+      detail: `Tipp: ${g.bets[id].choice} · ${g.detail}`,
+      mult: actual === "gleich" ? 3 : 2,
+    }));
+  } else if (g.id === "mines") {
+    g.opened = [...new Set(g.ids.map((id) => g.bets[id].choice))];
+    g.hitMine = g.opened.includes(g.mine) ? g.mine : "";
+    g.animation = {
+      type: "mines",
+      field: g.hitMine,
+      hit: !!g.hitMine,
+      opened: [...g.opened],
+    };
+    g.detail = g.hitMine
+      ? `Mine auf Feld ${g.hitMine}`
+      : "Alle gewählten Felder sind sicher";
+    scores = g.ids.map((id) => ({
+      id,
+      win: g.bets[id].choice !== g.mine,
+      detail: `Feld ${g.bets[id].choice} · ${g.bets[id].choice === g.mine ? "Mine" : "sicher"}`,
+      mult: 2,
+    }));
+  } else if (g.id === "rps") {
+    const bank = pick(rng, choices.rps);
+    g.animation = {
+      type: "rps",
+      bank,
+      entries: g.ids.map((id) => ({ id, choice: g.bets[id].choice })),
+    };
+    g.detail = `Bank: ${bank}`;
+    scores = g.ids.map((id) => {
+      const choice = g.bets[id].choice;
+      const diff =
+        (choices.rps.indexOf(choice) - choices.rps.indexOf(bank) + 3) % 3;
+      return {
+        id,
+        outcome: diff === 0 ? "tie" : diff === 1 ? "win" : "loss",
+        detail: `${choice} gegen ${bank}`,
+        mult: 2,
+      };
+    });
   } else {
     details = scoreChoice(g, rng);
     g.animation = details.anim;
@@ -518,7 +615,7 @@ function groupResult(s, rng) {
       s,
       r.id,
       g.bets[r.id].stake,
-      r.win ? "win" : "loss",
+      r.outcome || (r.win ? "win" : "loss"),
       r.mult,
       r.detail,
     );
@@ -563,7 +660,7 @@ function turnBet(s, id, c, rng) {
   if (options.length)
     fail(options.includes(c.choice), "Wähle einen gültigen Tipp.");
   g.bets[id] = { stake: c.stake, choice: c.choice || "" };
-  if (GROUP.includes(g.id)) {
+  if (isGroup(g)) {
     if (g.ids.every((pid) => g.bets[pid])) groupResult(s, rng);
     else g.index = g.ids.findIndex((pid) => !g.bets[pid]);
     return;
@@ -662,13 +759,52 @@ function settleDuel(s) {
 }
 export function transition(state, id, cmd, rng = Math.random) {
   fail(state?.version === VERSION, "Nicht unterstützte Spielversion.");
+  const personal = state.game?.personal?.[id];
+  if (state.phase === "play" && personal && PERSONAL_ACTIONS.has(cmd.type)) {
+    fail(
+      !personal.done &&
+        cmd.round === state.round &&
+        cmd.match === state.match &&
+        (cmd.playerRevision === personal.revision ||
+          (cmd.playerRevision == null && cmd.revision === state.revision)),
+      "Dein Spielstand hat sich geändert. Bitte erneut versuchen.",
+    );
+    const local = {
+      ...structuredClone(state),
+      game: structuredClone(personal.game),
+      history: [],
+    };
+    const next = transition(
+      local,
+      id,
+      { ...cmd, revision: local.revision },
+      rng,
+    );
+    const s = structuredClone(state);
+    s.players = next.players;
+    s.game.personal[id] = {
+      revision: personal.revision + 1,
+      done: next.phase === "summary",
+      game: next.game,
+    };
+    s.game.results = Object.values(s.game.personal).flatMap(
+      (x) => x.game.results,
+    );
+    s.game.bets = Object.assign(
+      {},
+      ...Object.values(s.game.personal).map((x) => x.game.bets),
+    );
+    s.revision++;
+    if (Object.values(s.game.personal).every((x) => x.done)) summary(s);
+    return s;
+  }
   fail(
     cmd.revision === state.revision ||
       (cmd.type === "bet" &&
         cmd.round === state.round &&
         cmd.match === state.match &&
         state.phase === "play" &&
-        GROUP.includes(state.game?.id) &&
+        isGroup(state.game) &&
         !state.game.bets[id]),
     "Spielstand hat sich geändert. Bitte erneut versuchen.",
   );
@@ -863,7 +999,7 @@ export function transition(state, id, cmd, rng = Math.random) {
             g.stage === "bet" &&
             p.active &&
             !g.bets[id] &&
-            (GROUP.includes(g.id) ? g.ids.includes(id) : current(s) === id),
+            (isGroup(g) ? g.ids.includes(id) : current(s) === id),
           "Du bist nicht am Zug.",
         );
         turnBet(s, id, cmd, rng);

@@ -25,3 +25,9 @@ Vor produktiver Online-Nutzung muss Firebase im bestehenden Projekt Zugriffe fü
 Jede Disziplin besitzt eine eigene responsive Spielfläche. Ergebnisse werden durch die Engine ermittelt und anschließend über die animierte Arena dargestellt: Slot-Walzen mit drei unabhängigen Stopps und korrekter Gewinnlinie, 3D-Würfel/Münze, SVG-Pferderennen, Roulette/Rad, Karten, Schatzkisten, Türen, Zielscheibe, Zahlenband und Bingo-Trommel. Rubbellose haben eine abreibbare Canvas-Schicht (auch per Tipp bedienbar). Einzelspiele warten in der persistierten Auflösungsphase auf die Weitergabe; Netzwerk- oder Reload-Rennen führen nicht zu einer zweiten Buchung. Die Einstellung für reduzierte Bewegung überspringt die Auflösungslaufzeit.
 
 `node tests/olympiad-visuals-browser.mjs` prüft alle 22 Arenen, 320-Pixel-Ansichten, die sichtbare Slot-Gewinnlinie, die tatsächliche Bewegung der Walzen, Reloads und das Abreiben der Lose.
+
+## Gemeinsame Runden und 3D
+
+18 Disziplinen sammeln die Einsätze aller Personen und lösen das Ergebnis einmal gemeinsam auf. Auf einem gemeinsamen Gerät können ausstehende Einsätze in beliebiger Reihenfolge gesetzt werden. Auf eigenen Handys laufen auch Blackjack gegen die Bank, Rubbellose, Geheimtüren und Symbol-Match individuell und parallel; eine per-Spieler-Revisionsnummer verhindert doppelte Aktionen und erlaubt gleichzeitig eintreffende Transaktionen. Nur bei einem gemeinsam genutzten Gerät bleiben diese vier Disziplinen und das vertrauliche Karteneinsehen reihum. Aktive Spielstände älterer Versionen behalten ihre bisherige Rundenlogik.
+
+Three.js rendert Münzen, Würfel, Plinko und das Roulette-Rad. Die Animationen folgen der autoritativen Auswertung; WebGL-Ausfälle verwenden die bisherige CSS/SVG-Variante. Roulette verwendet die tatsächliche europäische Farbverteilung. Reloads laden das gespeicherte Resultat ohne erneute Buchung.

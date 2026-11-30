@@ -2241,3 +2241,46 @@ body[data-ol-view="game"] .ol-hero h1 span {
 .ol-secret.revealed {
   animation: os-card-flip 0.28s ease both;
 }
+.os-webgl {
+  width: 100%;
+  height: clamp(210px, 65vw, 350px);
+  min-width: 0;
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0e2824;
+}
+.os-webgl canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.os-stage-body:not(.has-webgl) > .os-webgl {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+}
+.os-stage-body.has-webgl > :not(.os-webgl) {
+  display: none !important;
+}
+.os-plinko .os-webgl {
+  height: clamp(270px, 85vw, 420px);
+}
+.ol-seats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+  gap: 6px;
+}
+.ol-seats button {
+  font-size: 12px;
+  min-height: 38px;
+  padding: 7px;
+  overflow-wrap: anywhere;
+}
+.ol-seats button.selected {
+  border: 2px solid var(--lime);
+  color: var(--lime);
+}
+.os-rps-board {
+  grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+}

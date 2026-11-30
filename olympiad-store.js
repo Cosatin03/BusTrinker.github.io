@@ -3,7 +3,7 @@ import {
   transition,
   seeded,
   VERSION,
-} from "./olympiad-core.js?v=visuals2";
+} from "./olympiad-core.js?v=group3d3";
 export class OlympiadStore {
   constructor(db) {
     this.db = db;

@@ -1,4 +1,6 @@
-import { cardLabel, blackjackValue } from "./olympiad-core.js?v=visuals2";
+import { color as rouletteColor } from "./roulette-core.js";
+import { mount3D } from "./olympiad-3d.js";
+import { cardLabel, blackjackValue } from "./olympiad-core.js?v=group3d3";
 const $ = (tag, cls, text) => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -375,12 +377,12 @@ const rouletteNumbers = [
   0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24,
   16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26,
 ];
-function roulette(number, preview) {
+function roulette(number, preview, standard = true) {
   const box = $("div", "os-roulette-wheel"),
     disc = $("div", "os-roulette-track");
   const step = 360 / 37,
     idx = Math.max(0, rouletteNumbers.indexOf(number));
-  disc.style.background = `conic-gradient(${rouletteNumbers.map((n, i) => `${n === 0 ? "#318a72" : n % 2 ? "#aa394d" : "#18242e"} ${i * step}deg ${(i + 1) * step}deg`).join(",")})`;
+  disc.style.background = `conic-gradient(${rouletteNumbers.map((n, i) => `${n === 0 ? "#318a72" : (standard ? rouletteColor(n) === "red" : n % 2) ? "#aa394d" : "#18242e"} ${i * step}deg ${(i + 1) * step}deg`).join(",")})`;
   css(disc, { "--angle": `${preview ? 0 : 1440 - (idx + 0.5) * step}deg` });
   rouletteNumbers.forEach((n, i) => {
     const val = text("os-pocket", String(n));
@@ -446,7 +448,7 @@ function mines(game, anim) {
       hit = game.hitMine === id || (anim?.field === id && anim.hit);
     const tile = $(
       !anim && !opened ? "button" : "div",
-      `os-mine ${opened ? "open" : ""} ${hit ? "hit" : ""} ${anim?.field === id ? "just-opened" : ""}`,
+      `os-mine ${opened ? "open" : ""} ${hit ? "hit" : ""} ${anim?.opened?.includes(id) ? "just-opened" : ""}`,
     );
     if (!anim && !opened) {
       tile.type = "button";
@@ -461,11 +463,16 @@ function mines(game, anim) {
   }
   return grid;
 }
-function rps(anim, preview) {
+function rps(anim, preview, players = []) {
   const icons = { Schere: "✌", Stein: "✊", Papier: "✋" };
   const board = $("div", "os-rps-board");
   for (const [side, result] of [
-    ["DU", anim?.choice],
+    ...(anim?.entries
+      ? anim.entries.map((x) => [
+          players.find((p) => p.id === x.id)?.name || "Spieler",
+          x.choice,
+        ])
+      : [["DU", anim?.choice]]),
     ["BANK", anim?.bank],
   ]) {
     const child = $("div", "os-rps-side");
@@ -755,6 +762,7 @@ function getScene(
       return roulette(
         anim?.number ?? (Number.parseInt(game.detail, 10) || 0),
         preview,
+        anim ? !!anim.standard : true,
       );
     case "cards":
       return highcards(game, players, preview);
@@ -770,7 +778,7 @@ function getScene(
     case "mines":
       return mines(game, anim);
     case "rps":
-      return rps(anim, preview);
+      return rps(anim, preview, players);
     case "treasure":
       return chests(anim, preview);
     case "target":
@@ -825,6 +833,7 @@ export function resultScene(anim, game, players, playing, elapsed) {
       preview: false,
     }),
   );
+  mount3D(root, anim, playing, elapsed, sceneDuration[anim.type] || 1);
   return root;
 }
 export function scratchTicket(ticket, onReveal) {

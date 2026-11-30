@@ -1,14 +1,15 @@
+import { dispose3D } from "./olympiad-3d.js";
 import {
   GAMES,
-  GROUP,
+  isGroup,
   createLocal,
   transition,
   optionList,
   cardLabel,
   blackjackValue,
   VERSION,
-} from "./olympiad-core.js?v=visuals2";
-import { OlympiadStore } from "./olympiad-store.js?v=visuals2";
+} from "./olympiad-core.js?v=group3d3";
+import { OlympiadStore } from "./olympiad-store.js?v=group3d3";
 import {
   getIdentity,
   readSaved,
@@ -25,7 +26,7 @@ import {
   scratchTicket,
   doorBoard,
   memoryCard,
-} from "./olympiad-scenes.js?v=visuals2";
+} from "./olympiad-scenes.js?v=group3d3";
 const KEY = "bustrinker.olympiad.v1",
   ONLINE = "bustrinker.olympiad.online.v1";
 const app = document.querySelector("#app"),
@@ -56,8 +57,15 @@ let state = null,
 const animationStarts = new Map();
 const title = (id) => GAMES.find((g) => g.id === id)?.title || id;
 const player = (id) => state.players.find((p) => p.id === id);
+let localGroupActor = "";
 const actor = () =>
-  mode === "online" ? uid : state.game?.ids[state.game.index];
+  mode === "online"
+    ? uid
+    : isGroup(state.game) &&
+        state.game.ids.includes(localGroupActor) &&
+        !state.game.bets[localGroupActor]
+      ? localGroupActor
+      : state.game?.ids[state.game.index];
 const host = () => mode === "local" || state.host === uid;
 const el = (tag, cls, txt) => element(tag, cls, txt);
 const p = (text, cls = "ol-muted") => el("p", cls, text);
@@ -130,6 +138,9 @@ async function send(id, type, extra = {}) {
     revision: state.revision,
     round: state.round,
     match: state.match,
+    ...(state.game?.personal?.[id]
+      ? { playerRevision: state.game.personal[id].revision }
+      : {}),
     ...extra,
   };
   say();
@@ -396,8 +407,37 @@ async function connect(target, name, action) {
           say("Raum wurde geschlossen.");
           return;
         }
+        const wasReady = onlineReady;
         onlineReady = true;
-        if (next.revision >= state.revision) state = next;
+        if (
+          next.revision < state.revision ||
+          (wasReady && next.revision === state.revision)
+        )
+          return;
+        const before = state.game?.personal?.[uid],
+          after = next.game?.personal?.[uid];
+        const sameTurn =
+          state.phase === "play" &&
+          next.phase === "play" &&
+          state.round === next.round &&
+          state.match === next.match &&
+          before &&
+          after &&
+          before.revision === after.revision;
+        state = next;
+        if (sameTurn && !busy) {
+          const badge = app.querySelector(".ol-parallel-progress");
+          if (badge)
+            badge.textContent = `${Object.values(next.game.personal).filter((x) => x.done).length} / ${next.game.ids.length} fertig · Alle spielen gleichzeitig`;
+          const liveRank = app.querySelector("#ol-live-rank");
+          if (liveRank) {
+            const fresh = section("Aktueller Stand");
+            fresh.id = "ol-live-rank";
+            ranking(fresh);
+            liveRank.replaceWith(fresh);
+          }
+          return;
+        }
         render();
       },
       (e) => {
@@ -568,18 +608,19 @@ function lobby() {
 }
 function available(id) {
   const g = state.game;
+  if (g.personal)
+    return state.phase === "play" && !!g.personal[id] && !g.personal[id].done;
   return (
     state.phase === "play" &&
-    (GROUP.includes(g.id)
-      ? g.ids.includes(id) && !g.bets[id]
-      : g.ids[g.index] === id)
+    (isGroup(g) ? g.ids.includes(id) && !g.bets[id] : g.ids[g.index] === id)
   );
 }
-function betUI(box, id) {
-  const g = state.game,
-    me = player(id),
+function betUI(box, id, g = state.game) {
+  const me = player(id),
     max = Math.min(10, me.balance);
-  const opts = ["doors", "match"].includes(g.id) ? [] : optionList(state, id);
+  const opts = ["doors", "match"].includes(g.id)
+    ? []
+    : optionList({ ...state, game: g }, id);
   stake = Math.max(1, Math.min(stake, max));
   if (!opts.includes(choice)) choice = "";
   if (g.id === "highcard") {
@@ -687,7 +728,9 @@ function betUI(box, id) {
   adjust(stake);
   stakeRow.append(minus, value, plus, slider);
   const confirmBet = button(
-    g.id === "slots" ? "Einsatz setzen · Walzen starten" : "Einsatz setzen",
+    g.id === "slots" && !isGroup(g)
+      ? "Einsatz setzen · Walzen starten"
+      : "Einsatz setzen",
     () => {
       const chosen = choice;
       choice = "";
@@ -700,16 +743,19 @@ function betUI(box, id) {
     },
   );
   if (lever) {
+    if (isGroup(g) && Object.keys(g.bets).length < g.ids.length - 1)
+      lever.setAttribute("aria-label", "Einsatz bestätigen");
     lever.disabled = confirmBet.disabled;
     lever.onclick = () => confirmBet.click();
   }
   box.append(p("Dein Einsatz · 1–10 Punkte"), stakeRow, confirmBet);
 }
 function play() {
-  const g = state.game,
-    game = GAMES.find((x) => x.id === g.id),
+  const parent = state.game,
     id = actor(),
-    me = player(id);
+    me = player(id),
+    g = parent.personal?.[id]?.game || parent,
+    game = GAMES.find((x) => x.id === parent.id);
   const box = section(`${game.icon} ${game.title}`, game.description);
   box.prepend(
     el("p", "ol-kicker", `RUNDE ${state.round} / ${state.settings.rounds}`),
@@ -720,6 +766,34 @@ function play() {
     `${(state.round / state.settings.rounds) * 100}%`,
   );
   box.append(bar);
+  if (parent.personal)
+    box.append(
+      p(
+        `${Object.values(parent.personal).filter((x) => x.done).length} / ${parent.ids.length} fertig · Alle spielen gleichzeitig`,
+        "ol-muted ol-parallel-progress",
+      ),
+    );
+  if (parent.personal?.[id]?.done) {
+    box.append(p("Du bist fertig. Warte auf die anderen."));
+    app.append(box);
+    return;
+  }
+  if (mode === "local" && isGroup(g) && g.id !== "highcard") {
+    const seats = el("div", "ol-seats");
+    for (const pid of g.ids) {
+      const done = !!g.bets[pid];
+      const b = button(
+        done ? `${player(pid).name} ✓` : `${player(pid).name} ist bereit`,
+        () => {
+          localGroupActor = pid;
+          render();
+        },
+        { disabled: done, cls: pid === id ? "selected" : "" },
+      );
+      seats.append(b);
+    }
+    box.append(seats);
+  }
   if (g.stage === "reveal") {
     const turnId = g.ids[g.index],
       turn = player(turnId);
@@ -727,7 +801,8 @@ function play() {
     const playing = animate(
       box,
       g.animation,
-      `turn:${state.round}:${g.index}:${g.results.length}`,
+      `turn:${state.round}:${id}:${g.index}:${g.results.length}`,
+      g,
     );
     if (!playing) {
       const result = g.results.at(-1);
@@ -753,7 +828,7 @@ function play() {
       if (mode === "local" || uid === turnId)
         box.append(
           button(
-            "Weiter zum nächsten Spieler",
+            parent.personal ? "Fertig" : "Weiter zum nächsten Spieler",
             () => send(turnId, "continue"),
             { primary: true },
           ),
@@ -763,6 +838,7 @@ function play() {
     app.append(box);
     if (!playing) {
       const stats = section("Aktueller Stand");
+      stats.id = "ol-live-rank";
       ranking(stats);
       app.append(stats);
     }
@@ -773,14 +849,16 @@ function play() {
     const preview = scenePreview(g, state.players);
     if (preview) box.append(preview);
   }
-  if (GROUP.includes(g.id))
+  if (isGroup(g))
     box.append(
-      p(`${Object.keys(g.bets).length} / ${g.ids.length} Einsätze bestätigt`),
+      p(
+        `${Object.keys(g.bets).length} / ${g.ids.length} Einsätze bestätigt · Start, sobald alle bereit sind`,
+      ),
     );
   if (!me || !available(id)) {
     box.append(
       p(
-        `Warte auf ${GROUP.includes(g.id) ? "die anderen Spieler" : player(g.ids[g.index])?.name || "die Runde"} …`,
+        `Warte auf ${isGroup(g) ? "die anderen Spieler" : player(g.ids[g.index])?.name || "die Runde"} …`,
       ),
     );
   } else {
@@ -789,7 +867,7 @@ function play() {
       lastActor = key;
       stake = 1;
       choice = "";
-      revealed = mode === "online";
+      revealed = mode === "online" || (isGroup(g) && g.id !== "highcard");
     }
     box.append(
       el(
@@ -810,7 +888,7 @@ function play() {
           { primary: true },
         ),
       );
-    } else if (g.stage === "bet") betUI(box, id);
+    } else if (g.stage === "bet") betUI(box, id, g);
     else if (g.stage === "blackjack") {
       box.append(
         blackjackTable(g.hand, g.bank, { reveal: false, playerName: me.name }),
@@ -834,7 +912,11 @@ function play() {
             button("Los kaufen · 2 P", () => send(id, "buy"), {
               disabled: me.balance < 2,
             }),
-            button("Weitergeben", () => send(id, "pass"), { primary: true }),
+            button(
+              parent.personal ? "Fertig" : "Weitergeben",
+              () => send(id, "pass"),
+              { primary: true },
+            ),
           ),
         );
     } else if (g.stage === "door-choice") {
@@ -888,10 +970,11 @@ function play() {
   }
   app.append(box);
   const stats = section("Aktueller Stand");
+  stats.id = "ol-live-rank";
   ranking(stats);
   app.append(stats);
 }
-function animate(box, anim, key) {
+function animate(box, anim, key, game = state.game) {
   if (!anim) return false;
   const duration = matchMedia("(prefers-reduced-motion: reduce)").matches
     ? 0
@@ -904,7 +987,7 @@ function animate(box, anim, key) {
   }
   const elapsed = Date.now() - animationStarts.get(key),
     playing = elapsed < duration;
-  box.append(resultScene(anim, state.game, state.players, playing, elapsed));
+  box.append(resultScene(anim, game, state.players, playing, elapsed));
   return playing;
 }
 function distributor(box, from) {
@@ -1179,6 +1262,7 @@ function finished() {
 }
 let lastRenderedArena = "";
 function render() {
+  dispose3D();
   document.body.dataset.olView =
     view === "game" && state?.phase !== "lobby" ? "game" : view;
   app.replaceChildren();

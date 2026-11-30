@@ -233,7 +233,7 @@ test("Punktespende kann weder Neustarts farmen noch Duellgewinn erneut verteilen
   assert.throws(() => go(s, a, "gift", { to: b, amount: 2 }));
 });
 
-test("Einzelspiel-Auflösung wartet auf Weitergabe und verbucht den Einsatz nur einmal", () => {
+test("Gemeinsame Slotrunde: wartet auf alle, bucht einmal und verwendet eine Gewinnlinie", () => {
   let s = createLocal(
     ["A", "B"],
     { capital: 5, enabled: ["slots"], rounds: 1 },
@@ -241,16 +241,86 @@ test("Einzelspiel-Auflösung wartet auf Weitergabe und verbucht den Einsatz nur 
   );
   const [a, b] = s.game.ids;
   s = go(s, a, "bet", { stake: 2, choice: "★" }, () => 0);
-  assert.equal(s.game.stage, "reveal");
-  assert.equal(s.game.animation.type, "slots");
-  assert.deepEqual(s.game.animation.values, ["★", "★", "★"]);
-  const balance = s.players[0].balance;
-  assert.equal(balance, 13);
+  assert.equal(s.phase, "play");
+  assert.equal(s.players[0].balance, 5);
   assert.throws(() => go(s, a, "bet", { stake: 2, choice: "★" }));
-  assert.throws(() => go(s, b, "continue"));
-  s = go(JSON.parse(JSON.stringify(s)), a, "continue");
-  assert.equal(s.game.index, 1);
-  assert.equal(s.game.stage, "bet");
-  assert.equal(s.players[0].balance, balance);
-  assert.equal(s.game.results.length, 1);
+  s = go(s, b, "bet", { stake: 1, choice: "♦" }, () => 0);
+  assert.equal(s.phase, "summary");
+  assert.deepEqual(s.game.animation.values, ["★", "★", "★"]);
+  assert.equal(s.players[0].balance, 13);
+  assert.equal(s.players[1].balance, 4);
+  assert.equal(s.game.results.length, 2);
+});
+for (const name of ["blackjack", "scratch", "doors", "match"])
+  test(`Online ${name}: unabhängige Spieleraktionen und Auswertung`, () => {
+    let s = createLobby("a", "A", { enabled: [name], rounds: 1, capital: 5 });
+    s = go(s, "b", "join", { name: "B" });
+    s = go(s, "a", "start");
+    assert.ok(s.game.personal.a && s.game.personal.b);
+    const before = s.revision;
+    const cmd = (id, type, extra = {}) => ({
+      type,
+      revision: before,
+      round: s.round,
+      match: s.match,
+      playerRevision: s.game.personal[id].revision,
+      ...extra,
+    });
+    if (name === "scratch") {
+      s = transition(s, "b", cmd("b", "scratch", { field: 0 }), seeded(1));
+      s = transition(s, "a", cmd("a", "scratch", { field: 0 }), seeded(2));
+      assert.deepEqual(s.game.personal.a.game.ticket.open, [0]);
+      assert.deepEqual(s.game.personal.b.game.ticket.open, [0]);
+    } else {
+      const a = cmd("a", "bet", { stake: 1, choice: "" }),
+        b = cmd("b", "bet", { stake: 1, choice: "" });
+      s = transition(s, "b", b, seeded(2));
+      s = transition(s, "a", a, seeded(3));
+      assert.throws(() => transition(s, "a", a));
+      assert.ok(s.game.personal.a.game.bets.a);
+      assert.ok(s.game.personal.b.game.bets.b);
+    }
+    for (const id of ["b", "a"]) {
+      let limit = 0;
+      while (!s.game.personal[id].done) {
+        assert.ok(++limit < 20);
+        const g = s.game.personal[id].game;
+        let type,
+          extra = {};
+        if (g.stage === "scratch") {
+          type = g.ticket.open.length === 3 ? "pass" : "scratch";
+          extra = { field: [0, 1, 2].find((i) => !g.ticket.open.includes(i)) };
+        } else if (g.stage === "blackjack") type = "stand";
+        else if (g.stage === "reveal") type = "continue";
+        else if (g.stage === "door-choice") {
+          type = "door";
+          extra = { choice: "1" };
+        } else if (g.stage === "door-final") {
+          type = "door-final";
+          extra = { choice: "stay" };
+        } else if (g.stage === "memorize") type = "memorized";
+        else if (g.stage === "memory-choice") {
+          type = "memory";
+          extra = { choice: g.memory };
+        } else assert.fail(g.stage);
+        s = transition(s, id, cmd(id, type, extra), seeded(14));
+      }
+    }
+    assert.equal(s.phase, "summary");
+    assert.equal(s.game.results.length, 2);
+  });
+
+test("Roulette-Farbe 18 ist Rot und gemeinsame RPS-Runde berücksichtigt Unentschieden", () => {
+  let s = createLocal(["A", "B"], { enabled: ["roulette"] }, seeded(9));
+  const [a, b] = s.game.ids;
+  s = go(s, a, "bet", { stake: 1, choice: "Rot" });
+  s = go(s, b, "bet", { stake: 1, choice: "Schwarz" }, () => 18.5 / 37);
+  assert.equal(s.game.animation.number, 18);
+  assert.equal(s.game.animation.winner, "Rot");
+  assert.equal(s.game.results[0].outcome, "win");
+  s = createLocal(["A", "B"], { enabled: ["rps"] }, seeded(9));
+  s = go(s, a, "bet", { stake: 1, choice: "Schere" });
+  s = go(s, b, "bet", { stake: 1, choice: "Stein" }, () => 0);
+  assert.equal(s.game.results[0].outcome, "tie");
+  assert.equal(s.game.results[1].outcome, "win");
 });

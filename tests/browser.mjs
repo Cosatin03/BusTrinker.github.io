@@ -171,13 +171,13 @@ try {
   await olympiad.getByRole("button", {name:"Kim ist bereit"}).click();
   await olympiad.getByRole("button", {name:"Zahl",exact:true}).click();
   await olympiad.getByRole("button", {name:"Einsatz setzen"}).click();
-  await olympiad.locator(".ol-coin-disc").waitFor();
+  await olympiad.locator(".os-coin.running").waitFor();
   await olympiad.getByRole("button", {name:"Endauswertung",exact:true}).waitFor();
   await noOverflow(olympiad);
   await olympiad.screenshot({path:resolve(results,"olympiad-summary-mobile.png"),fullPage:true});
   await olympiad.getByText("Alex mit langem Namen · Punkte & Joker",{exact:true}).click();
   await olympiad.getByRole("button", {name:"Alex mit langem Namen · Plinko-Joker"}).click();
-  await olympiad.locator(".ol-ball").waitFor();
+  await olympiad.locator(".os-plinko.running").waitFor();
   await olympiad.getByRole("button", {name:"Weiter",exact:true}).click();
   await olympiad.getByRole("button", {name:"Endauswertung",exact:true}).waitFor();
   await olympiad.getByRole("button", {name:"Endauswertung",exact:true}).click();
@@ -216,6 +216,28 @@ try {
   await olympiadGuest.getByRole("heading",{name:"🏆 Endauswertung"}).waitFor();
   await noOverflow(olympiadGuest);
   console.log("PASS Olympiade online concurrent bets, shared racing result, resume and final ranking");
+
+  // Real two-client independent scratch turns. Guest can finish before host, no pass-the-phone waiting.
+  const scratchHost=await pageAt(),scratchGuest=await pageAt();
+  for(const page of [scratchHost,scratchGuest]) await page.goto(base+"/trinkspielolympiade.html");
+  await scratchHost.getByRole("button",{name:"Spielegalerie"}).click();
+  await scratchHost.locator(".ol-tile").filter({hasText:"Rubbellose"}).getByRole("button").click();
+  await scratchHost.getByRole("button",{name:"Zurück",exact:true}).click();
+  for(const [page,name] of [[scratchHost,"Host"],[scratchGuest,"Gast"]]){await page.getByRole("button",{name:"Online-Multiplayer"}).click();await page.getByLabel("Dein Name").fill(name);}
+  await scratchHost.getByRole("button",{name:"Raum erstellen"}).click();
+  const scratchHeading=scratchHost.getByRole("heading",{name:/^Raum [A-Z0-9]{6}$/});await scratchHeading.waitFor();
+  await scratchGuest.getByLabel("Raum-Code").fill((await scratchHeading.textContent()).slice(-6));await scratchGuest.getByRole("button",{name:"Raum beitreten"}).click();
+  await scratchHost.getByRole("button",{name:"Olympiade starten"}).click();
+  await Promise.all([scratchHost,scratchGuest].map(page=>page.getByRole("button",{name:"Feld 1 aufreiben"}).click()));
+  for(const i of [2,3])await scratchGuest.getByRole("button",{name:`Feld ${i} aufreiben`}).click();
+  await scratchGuest.getByRole("button",{name:"Fertig",exact:true}).click();
+  await scratchGuest.getByText("Du bist fertig. Warte auf die anderen.").waitFor();
+  for(const i of [2,3])await scratchHost.getByRole("button",{name:`Feld ${i} aufreiben`}).click();
+  await scratchHost.getByRole("button",{name:"Fertig",exact:true}).click();
+  await scratchHost.getByRole("button",{name:"Endauswertung",exact:true}).waitFor();
+  await scratchHost.getByRole("button",{name:"Endauswertung",exact:true}).click();
+  await scratchGuest.getByRole("heading",{name:"🏆 Endauswertung"}).waitFor();
+  console.log("PASS Olympiade independent scratch turns and simultaneous actions on two phones");
 
   const fire = await pageAt();
   await fire.goto(base + '/ring-of-fire.html');

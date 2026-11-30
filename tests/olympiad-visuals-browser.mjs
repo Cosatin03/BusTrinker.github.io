@@ -121,6 +121,11 @@ try {
     fullPage: true,
   });
   await slot
+    .getByRole("button", { name: "Einsatz setzen", exact: true })
+    .click();
+  await slot.getByRole("button", { name: "Kim ist bereit" }).click();
+  await slot.getByRole("button", { name: "♦", exact: true }).click();
+  await slot
     .getByRole("button", { name: "Walzen starten", exact: true })
     .click();
   await slot.locator(".os-reel-track.spinning").first().waitFor();
@@ -137,18 +142,14 @@ try {
     "all three reels actually move",
   );
   assert.equal(
-    await slot
-      .getByRole("button", { name: "Weiter zum nächsten Spieler" })
-      .count(),
+    await slot.getByRole("button", { name: "Endauswertung" }).count(),
     0,
   );
   await slot.screenshot({
     path: resolve(results, "olympiad-slots-spinning.png"),
     fullPage: true,
   });
-  await slot
-    .getByRole("button", { name: "Weiter zum nächsten Spieler" })
-    .waitFor();
+  await slot.getByRole("button", { name: "Endauswertung" }).waitFor();
   const final = await slot.locator(".os-reel").evaluateAll((reels) =>
     reels.map((reel) => {
       const r = reel.getBoundingClientRect(),
@@ -172,10 +173,8 @@ try {
     .getByRole("button", { name: "Gespeicherte Olympiade fortsetzen" })
     .click();
   await slot.locator(".os-reel-track.spinning").first().waitFor();
-  await slot
-    .getByRole("button", { name: "Weiter zum nächsten Spieler" })
-    .click();
-  await slot.getByRole("button", { name: "Kim ist bereit" }).waitFor();
+  await slot.getByRole("button", { name: "Endauswertung" }).click();
+  await slot.getByRole("heading", { name: "🏆 Endauswertung" }).waitFor();
   await slotContext.close();
   console.log(
     "PASS slot reels move independently, match result, lock progression and survive reload",
@@ -254,6 +253,15 @@ try {
           await noOverflow(page);
           assert.ok(await page.locator(".os-scene.resolved").count());
           if (
+            ["dice", "seven", "parity", "coin", "roulette"].includes(game.id)
+          ) {
+            const canvas = page.locator(".os-scene.resolved .os-webgl canvas");
+            await canvas.waitFor();
+            assert.ok(
+              await canvas.evaluate((e) => e.width > 0 && e.height > 0),
+            );
+          }
+          if (
             [
               "horse",
               "dice",
@@ -307,6 +315,30 @@ try {
   await door.locator(".os-scene.running.os-doors").waitFor();
   await dc.close();
   console.log("PASS interactive mines, treasure, bingo and doors");
+  const { page: fallback, context: fc } = await pageAt(
+    resolved(start("coin")),
+    320,
+  );
+  await fallback.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
+      if (String(kind).startsWith("webgl")) return null;
+      return original.call(this, kind, ...args);
+    };
+  });
+  await fallback.reload();
+  await fallback
+    .getByRole("button", { name: "Gespeicherte Olympiade fortsetzen" })
+    .click();
+  await fallback.locator(".ol-coin-disc").waitFor();
+  await fallback
+    .getByRole("button", { name: "Endauswertung", exact: true })
+    .waitFor();
+  await noOverflow(fallback);
+  await fc.close();
+  console.log(
+    "PASS WebGL unavailable: animated fallback and result remain playable",
+  );
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

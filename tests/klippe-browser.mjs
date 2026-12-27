@@ -128,6 +128,8 @@ try {
   assert.ok(current().players.every(p=>/^0*10*$/.test(p.face)));
   await screen.screenshot({path:resolve(results,"klippe-lobby.png")});
   await screen.getByLabel("Runden").selectOption("3");
+  await a.setViewportSize({width:640,height:320});
+  await b.setViewportSize({width:844,height:390});
   await screen.getByText("Partie starten").click();
   await a.locator(".tiles").waitFor();
   await a.screenshot({path:resolve(results,"klippe-pick.png"),fullPage:true});
@@ -145,6 +147,16 @@ try {
   await fit(a);
   await a.screenshot({path:resolve(results,"klippe-build.png"),fullPage:true});
   await a.locator(".pad").waitFor();
+  for(const phone of phones) {
+    await fit(phone);
+    const [left,map,right]=await Promise.all([".pad",".board",".actions"].map(s=>phone.locator(s).boundingBox()));
+    assert.ok(left.x+left.width<=map.x && map.x+map.width<=right.x+1);
+    assert.ok(await phone.evaluate(()=>[...document.querySelectorAll(".builder button")].every(b=>{
+      const r=b.getBoundingClientRect();
+      return r.top>=0 && r.bottom<=innerHeight;
+    })));
+  }
+  await winner.locator(".pad button").last().tap();
   await winner.getByText("Setzen",{exact:true}).tap();
   await winner.getByText("Bereit zum Start").waitFor();
   await loser.getByText("Kleber",{exact:true}).tap();
@@ -173,6 +185,7 @@ try {
   assert.equal(current().round,2);
   assert.equal(current().blocks.length,2);
   const [raft,spikes]=current().blocks;
+  assert.equal(raft.y,9);
   assert.equal(spikes.parent,raft.uid);
   assert.equal(spikes.kind,"spike");
   assert.deepEqual(errors,[]);

@@ -261,7 +261,7 @@ function selection() {
     b.disabled=!!owner || !!me().pick;
     tiles.append(b);
   }
-  show(stack(heading(),title(me().pick?parts[me().pick].name+" gehört dir!":"Schnapp dir ein Teil"),
+  show(el("section","draft",heading(),title(me().pick?parts[me().pick].name+" gehört dir!":"Schnapp dir ein Teil"),
     p(me().pick?"Gleich geht’s ans Bauen.":"Wer zuerst tippt, bekommt das Teil."),tiles));
 }
 function build() {
@@ -340,8 +340,25 @@ function build() {
   c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);tap(e);};
   c.onpointermove=e=>{if(c.hasPointerCapture(e.pointerId)) tap(e);};
   const pad=el("div","pad");
-  for(const [s,x,y] of [["↑",0,-1],["←",-1,0],["→",1,0],["↓",0,1]])
-    pad.append(btn(s,()=>move(cursor.x+x,cursor.y+y)));
+  let repeat;
+  function releasePad() { clearTimeout(repeat); }
+  for(const [s,x,y] of [["↑",0,-1],["←",-1,0],["→",1,0],["↓",0,1]]) {
+    const step=()=>move(cursor.x+x,cursor.y+y);
+    const key=btn(s,e=>{if(!e.detail) step();});
+    key.onpointerdown=e=>{
+      if(!e.isPrimary || e.button!==0) return;
+      key.setPointerCapture(e.pointerId);
+      releasePad();
+      step();
+      repeat=setTimeout(function again(){
+        step();
+        repeat=setTimeout(again,110);
+      },330);
+    };
+    key.onpointerup=key.onpointercancel=key.onlostpointercapture=releasePad;
+    key.oncontextmenu=e=>e.preventDefault();
+    pad.append(key);
+  }
   const tools=row();
   if(part.rotate) tools.append(btn("Drehen",()=>{
     cursor.r=(cursor.r+(kind==="belt"?2:1))%4;
@@ -349,9 +366,15 @@ function build() {
   }));
   if(glueable(kind)) tools.append(glue);
   if(!erasing) tools.append(preview);
-  show(stack(heading(),c,hint,
-    panel(row(icon(kind),title(part.name)),p(part.hint),tools,pad,row(btn("Auslassen",()=>send("pass"),"quiet"),place))));
-  stopView=()=>cancelAnimationFrame(frame);
+  const bar=el("div","build-bar",icon(kind),el("strong","",part.name),heading(),
+    btn("Auslassen",()=>send("pass"),"quiet"));
+  show(el("section","builder",bar,pad,c,el("div","actions",tools,place),hint));
+  addEventListener("blur",releasePad);
+  stopView=()=>{
+    cancelAnimationFrame(frame);
+    releasePad();
+    removeEventListener("blur",releasePad);
+  };
   update();
 }
 function controller() {
@@ -395,7 +418,7 @@ function controller() {
     if(e.type==="keyup") release(e.code);
     else {pointers.set(e.code,names[e.code]); update();}
   }
-  show(stack(row(heading(),status),person(me()),pad,p("Tippe auf Sprint, um ihn ein- oder auszuschalten. Für einen Wandsprung an der Wand erneut springen.")));
+  show(el("section","driver",row(heading(),status),person(me()),pad,p("Tippe auf Sprint, um ihn ein- oder auszuschalten. Für einen Wandsprung an der Wand erneut springen.")));
   addEventListener("keydown",keyboard);
   addEventListener("keyup",keyboard);
   addEventListener("blur",clear);

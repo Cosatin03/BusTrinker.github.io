@@ -121,6 +121,7 @@ test("traps credit their owner, shields absorb one hit, stars are collected once
     ...shape(kind,8+i,7),owner:"B",
   }))});
   const [a,b]=state.runners;
+  assert.equal(a.x,b.x);
   for(const x of [8,9,10]) {
     a.x=x; a.y=7; tick(state,new Map());
   }

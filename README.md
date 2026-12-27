@@ -115,11 +115,12 @@ die Schluckmenge nicht automatisch. Alle Aufgaben lassen sich ohne Strafe übers
 ### Trinkspielolympiade
 
 `trinkspielolympiade.html`: 22 Disziplinen mit virtuellen Punkten, Reihum- und Gruppenrunden, Spielauswahl, Teamwertung, Plinko- und Blackjack-Duell-Jokern. Lokal oder über eine Online-Lobby mit 2–10 Geräten; siehe [Regeln, Tests und Firebase-Einrichtung](docs/olympiad.md).
+
 ### Kritzelklippe
 
 [Kritzelklippe](kritzelklippe.html) ist ein Online-Plattformer für ein gemeinsames Spielfeld und ein bis sechs Handys. Der Fernseher oder das Tablet erstellt den Raum. Das erste Handy kann Strecke, Rundenzahl und Fortsetzung steuern. Die Eingaben funktionieren per Touch und mit Pfeiltasten, Leertaste und linker Umschalttaste.
 
-Das Spiel nutzt die vorhandene Firebase-Konfiguration und eine eigene Schemaversion `klippe-1` unter `rooms/{code}`. Beitritt, Teilwahl, Bau und Punkte werden in Transaktionen geprüft. Entscheidend für die Teilwahl ist der erste erfolgreiche Commit. Das Spielfeld simuliert das Rennen mit 120 Schritten pro Sekunde und bestätigt das Ergebnis einmal pro Phase. Die Gerätekennung und der 16×16-Kopf bleiben im Browser. Das Spielfeld muss während der Partie geöffnet bleiben.
+Das Spiel nutzt die vorhandene Firebase-Konfiguration und eine eigene Schemaversion `klippe-1` unter `rooms/{code}`. Beitritt, Teilwahl, Bau und Punkte werden in Transaktionen geprüft. Entscheidend für die Teilwahl ist der erste erfolgreiche Commit. Das Spielfeld simuliert das Rennen mit 120 Schritten pro Sekunde und bestätigt das Ergebnis einmal pro Phase. Die Gerätekennung und der 16×16-Kopf bleiben im Browser. Das Spielfeld muss während der Partie geöffnet bleiben. Es sichert Läufe im Tab-Speicher. Wenn der Tab beim Neuladen keinen Zwischenstand mehr hat, beginnt die laufende Phase neu.
 
 Der Signalaustausch für WebRTC und die Ersatzeingaben verwenden Dokumente unter `rooms/{code}/players/{id}` (Gerätekennung, zusätzlich mit Präfix `offer-` bzw. `answer-`). Die Firestore-Regeln müssen das Lesen, Erstellen und Aktualisieren dieser Dokumente und des Raums erlauben. Das Repo enthält keine aktiven Regeln. Es gibt keinen externen Relay-Server. Falls keine direkte Verbindung möglich ist, schreibt das Handy bei Tastatur- und Touch-Änderungen sowie zweimal pro Sekunde bei gehaltenen Tasten den Eingabestand in Firestore. Dann sind Latenz und Firebase-Verbrauch höher. Wie bei BusTrinker sind diese Räume für vertraute Gruppen gedacht. Raumcode und Gerätekennung sind keine Authentifizierung. Zeichnungen, Namen und Verbindungsdaten liegen im jeweiligen Raum.
 

@@ -52,7 +52,7 @@ export function field(room,t,spent=new Map()) {
 
 export function race(room) {
   return {room,t:0,spent:new Map(),field:field(room,0),runners:room.players.map((p,i)=>({
-    ...p,x:0.25+i*0.88,y:levels[room.level].start-1.25,w:0.77,h:1.25,
+    ...p,lane:i,x:0.25,y:levels[room.level].start-1.25,w:0.77,h:1.25,
     vx:0,vy:0,ground:true,coyote:0.09,wall:0,lock:0,buffer:0,held:false,
     wing:false,shield:false,immune:0,gate:0,dash:0,stars:0,killer:null,time:null,done:false,
   }))};
@@ -82,6 +82,8 @@ function move(p,input,state) {
   let dt=STEP;
   for(const e of effects) {
     if(!overlap(p,e) || state.spent.has(e.index)) continue;
+    // Projectiles and area effects cannot hit runners waiting at the start.
+    if(p.x+p.w<=6 || p.x>=26) continue;
     const [dx,dy]=direction(e.r);
     const x=p.x+p.w/2-e.x-e.w/2, y=p.y+p.h/2-e.y-e.h/2;
     if(parts[e.kind].hazard) {
@@ -147,9 +149,12 @@ export function tick(state,inputs) {
   state.field=field(state.room,state.t,state.spent);
   for(const p of state.runners) {
     const input=inputs.get(p.id)||{};
-    if(!p.done) move(p,input,state);
+    if(!p.done) {
+      move(p,input,state);
+      if(state.t>=LIMIT) p.done=true;
+      if(p.done) p.ended=state.t;
+    }
     input.tap=false;
-    if(state.t>=LIMIT) p.done=true;
   }
   return state.runners.every(p=>p.done);
 }

@@ -72,6 +72,8 @@ body.live { background:#131f33; color:white; padding:0 }
 .controls button { height:clamp(76px,25vh,160px); padding:4px; font-size:clamp(1rem,3vw,2rem); flex:1; touch-action:none }
 .controls button:nth-child(-n+2) { font-size:2rem }
 .controls button:last-child { flex:1.28 }
+.controls [aria-pressed=true] { background:var(--ink); color:var(--mint) }
+h2 { overflow-wrap:anywhere }
 output:not(:empty) { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#842d38; color:white; font-weight:700; padding:14px 18px; border-radius:15px; width:max-content; max-width:95vw; z-index:5; pointer-events:none }
 @media(max-width:780px) {
   .hero { grid-template-columns:1fr; gap:24px }

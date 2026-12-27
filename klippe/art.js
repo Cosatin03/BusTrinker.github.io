@@ -37,7 +37,7 @@ export function face(c,data,size) {
     c.fillRect(i%16*scale,Math.floor(i/16)*scale,scale+0.2,scale+0.2);
   }
 }
-function runner(c,p,t,scale=1) {
+function runner(c,p,t,scale=1,offset=0) {
   c.save();
   c.translate(p.x*40+15,p.y*40+50);
   c.scale(scale,scale);
@@ -55,7 +55,7 @@ function runner(c,p,t,scale=1) {
   face(c,p.face,32);
   c.restore();
   if(p.name) {
-    const x=Math.min(1200,Math.max(80,p.x*40+15)), y=Math.max(16,p.y*40-26);
+    const x=Math.min(1200,Math.max(80,p.x*40+15)), y=Math.max(16,p.y*40-26-offset);
     rect(c,x-75,y-14,150,26,ink,10);
     label(c,p.name.slice(0,12),x,y,15,p.color);
   }
@@ -126,7 +126,19 @@ export function tile(c,b,t=0) {
   rect(c,-w/2+6,-h/2+4,w-12,4,"#ffffff85",2);
   c.rotate(b.kind==="saw"?t*5:b.r*Math.PI/2);
   if(b.kind==="spike") {
-    for(let i=-30;i<=30;i+=20) label(c,"▲",i,0,19);
+    for(let i=-27;i<=27;i+=18) poly(c,[[i-8,9],[i,-12],[i+8,9]],ink);
+  } else if(["star","saw","mine"].includes(b.kind)) {
+    const n=b.kind==="star"?10:24;
+    poly(c,Array.from({length:n},(_,i)=>{
+      const r=i%2?7:15, a=i*tau/n;
+      return [r*Math.sin(a),-2-r*Math.cos(a)];
+    }),ink);
+    if(b.kind!=="star") dot(c,0,-2,4,color);
+  } else if(b.kind==="spring") {
+    c.beginPath();
+    for(const [x,y] of [[-16,9],[13,5],[-13,0],[13,-5],[-16,-9]]) c.lineTo(x,y);
+    c.lineWidth=3; c.strokeStyle=ink; c.stroke();
+    rect(c,-29,-13,58,5,ink,2);
   } else {
     label(c,glyphs[b.kind],0,-1,25);
     if(["fire","laser","gate"].includes(b.kind)) label(c,"▸",13,-1,12);
@@ -179,7 +191,25 @@ export function paint(canvas,room,{state,ghost,grid=false,valid=true,cover=false
     }
   } else {
     const players=state?.runners||room.players.map((p,i)=>({...p,x:.25+i*.88,y:l.start-1.25,vx:0,ground:true,name:""}));
-    for(const p of players) if(!p.done) runner(c,p,t);
+    const labels=[];
+    for(const p of players) {
+      if(!p.done) {
+        // Spread the avatars out for the countdown. Everyone starts at the same x.
+        const x=p.x+(p.lane||0)*0.88*Math.max(0,1-t*2.5);
+        const y=p.y*40-26;
+        let offset=0;
+        while(labels.some(l=>Math.abs(l.x-x)<4 && Math.abs(l.y-y+offset)<28)) offset+=28;
+        labels.push({x,y:y-offset});
+        runner(c,{...p,x},t,1,offset);
+      }
+      else if(t-p.ended<0.7) {
+        const age=t-p.ended;
+        for(let i=0;i<10;i++) {
+          const r=age*110, a=tau*i/10;
+          dot(c,p.x*40+15+r*Math.cos(a),Math.min(685,p.y*40)+r*Math.sin(a),7-age*9,p.color);
+        }
+      }
+    }
   }
 }
 export function cover(canvas,level=0) {

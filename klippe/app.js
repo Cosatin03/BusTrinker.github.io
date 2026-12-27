@@ -1,6 +1,6 @@
 import {getIdentity,readSaved,save,removeSaved,normalizeCode} from "../session.js";
 import {levels,parts,shape,allowed,STEP,LIMIT} from "./core.js";
-import {race,tick,results} from "./race.js";
+import {race,tick,results,field} from "./race.js";
 import {palette,blank,smile,face,icon,paint,cover} from "./art.js";
 import {Room,connect,watch,link} from "./network.js";
 
@@ -318,18 +318,24 @@ function controller() {
     peer.send(keys);
   }
   function release(id) { if(pointers.delete(id)) update(); }
-  function clear() { pointers.clear(); update(); }
+  function clear() { pointers.clear(); buttons.fast.setAttribute("aria-pressed","false"); update(); }
   for(const [key,label,cls] of [["left","←",""],["right","→",""],["fast","Sprint","mint"],["jump","Sprung","primary"]]) {
     const b=buttons[key]=btn(label,null,cls);
     b.onpointerdown=e=>{
       e.preventDefault();
       b.setPointerCapture(e.pointerId);
-      pointers.set(e.pointerId,key); update();
+      if(key==="fast") {
+        if(pointers.has("sprint")) pointers.delete("sprint");
+        else pointers.set("sprint","fast");
+        b.setAttribute("aria-pressed",pointers.has("sprint"));
+      } else pointers.set(e.pointerId,key);
+      update();
     };
     b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>release(e.pointerId);
     b.oncontextmenu=e=>e.preventDefault();
     pad.append(b);
   }
+  buttons.fast.setAttribute("aria-pressed","false");
   const names={ArrowLeft:"left",ArrowRight:"right",Space:"jump",ArrowUp:"jump",ShiftLeft:"fast"};
   function keyboard(e) {
     if(!names[e.code] || e.repeat) return;
@@ -337,7 +343,7 @@ function controller() {
     if(e.type==="keyup") release(e.code);
     else {pointers.set(e.code,names[e.code]); update();}
   }
-  show(stack(row(heading(),status),person(me()),pad,p("Zum Wandsprung an der Wand erneut springen.")));
+  show(stack(row(heading(),status),person(me()),pad,p("Tippe auf Sprint, um ihn ein- oder auszuschalten. Für einen Wandsprung an der Wand erneut springen.")));
   addEventListener("keydown",keyboard);
   addEventListener("keyup",keyboard);
   addEventListener("blur",clear);
@@ -363,7 +369,25 @@ function screen(fresh) {
   show(header,c,bar);
   document.body.className="live"; app.className="screen";
   const state=running?race(room):null;
-  if(fresh) deadline=performance.now()+(running?3000:picking?25000:40000);
+  // Only the screen needs frame data. Keep checkpoints off the network.
+  const slot=key+".display";
+  const stamp=session.code+"/"+room.createdAt+"/"+room.stage;
+  if(fresh) {
+    deadline=performance.now()+(running?3000:picking?25000:40000);
+    try {
+      const record=JSON.parse(sessionStorage.getItem(slot));
+      if(record?.stamp===stamp) {
+        if(running && record.runners) {
+          state.t=record.t;
+          state.runners=record.runners;
+          state.spent=new Map(record.spent);
+          state.field=field(room,state.t,state.spent);
+        } else if(!running) deadline=performance.now()+Math.max(0,record.end-Date.now());
+      } else if(!running) {
+        sessionStorage.setItem(slot,JSON.stringify({stamp,end:Date.now()+deadline-performance.now()}));
+      }
+    } catch { /* Without session storage a reload restarts this phase. */ }
+  }
   function scores() {
     bar.replaceChildren();
     for(const player of room.players) {
@@ -409,7 +433,14 @@ function screen(fresh) {
     }
     clock.textContent=Math.max(0,Math.ceil(LIMIT-state.t))+" s";
     paint(c,room,{state});
-    if(done || now-previous>200) { scores(); previous=now; }
+    if(done || now-previous>250) {
+      scores(); previous=now;
+      try {
+        sessionStorage.setItem(slot,JSON.stringify({
+          stamp,t:state.t,spent:[...state.spent],runners:state.runners,
+        }));
+      } catch { /* Storage is optional during play. */ }
+    }
   }
   frame=requestAnimationFrame(animate);
   stopView=()=>{stopped=true;cancelAnimationFrame(frame);};
@@ -436,5 +467,6 @@ function summary() {
 addEventListener("offline",()=>notice("Offline. Verbindung wird wiederhergestellt."));
 addEventListener("online",()=>{if(session) location.reload();});
 home();
-if(invite) editor(invite);
+if(invite && invite===saved?.code) enter("resume",invite);
+else if(invite) editor(invite);
 else if(saved?.code && params.get("resume")===saved.code) enter("resume",saved.code);

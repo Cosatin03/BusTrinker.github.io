@@ -23,10 +23,9 @@ function render() {
     const art = element("div", `game-art ${game.illustration}`);
     art.setAttribute("aria-hidden", "true");
     if (game.illustration === "kritzelklippe") {
-      const canvas = element("canvas", "cshake-cover");
+      const canvas = element("canvas", "cliff-cover");
       canvas.width = 1280;
       canvas.height = 720;
-      art.classList.add("cshake");
       art.append(canvas);
       import("./klippe/art.js").then(({ cover }) => cover(canvas));
     } else if (game.illustration === "olympiad") {

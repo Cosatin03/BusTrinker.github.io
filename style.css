@@ -1766,11 +1766,13 @@ dialog .muted {
 .catalog-board{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;width:205px;transform:rotate(-12deg);margin:auto}.catalog-board span{display:grid;place-content:center;aspect-ratio:1;background:#dafa7a;color:#173128;font-size:20px;font-weight:700;border-radius:7px;box-shadow:0 4px 0 #849858}.catalog-board span:nth-child(even){background:#ecc2a8;box-shadow:0 4px 0 #a88c73}.catalog-board span:nth-child(5){font-size:40px;background:#a8c9ec;transform:translateY(-8px)}
 
 /* C-Shake thumbnail in the game collection */
+.game-art.kritzelklippe,
 .game-art.cshake {
   padding: 0;
   background: #080f23;
   background-image: none;
 }
+.game-art.kritzelklippe .cliff-cover,
 .game-art.cshake .cshake-cover {
   display: block;
   width: 100%;

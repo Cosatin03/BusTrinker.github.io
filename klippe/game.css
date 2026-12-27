@@ -1,0 +1,102 @@
+* { box-sizing:border-box }
+:root {
+  font: 16px/1.45 system-ui, sans-serif;
+  color:#18263c;
+  background:#fbf6e8;
+  --ink:#18263c;
+  --yellow:#ffcc56;
+  --mint:#69dfc8;
+}
+body { margin:0; min-height:100dvh; padding:0 max(16px,env(safe-area-inset-left)) max(18px,env(safe-area-inset-bottom));
+  background:radial-gradient(#25385914 1px, transparent 1px) 0 0/19px 19px }
+header, main { width:min(100%,1080px); margin:auto }
+header { display:flex; align-items:center; justify-content:space-between; padding:20px 0; font-size:.94rem }
+header strong { font-weight:950; letter-spacing:-.05em; font-size:1.2rem }
+a { color:inherit; font-weight:750; text-underline-offset:4px }
+main { padding-top:clamp(8px,4vh,58px) }
+h1,h2,h3,p { margin:0 }
+h1,h2 { letter-spacing:-.065em; line-height:1.06; font-weight:950 }
+h1 { font-size:clamp(2.45rem,6.65vw,5.25rem) }
+h2 { font-size:clamp(1.7rem,4vw,3rem) }
+h3 { font-size:1.1rem }
+small { display:block; font-size:.86rem }
+button,select,input { font:inherit; color:inherit; border:2px solid var(--ink); background:white; padding:11px 15px; border-radius:14px; max-width:100%; min-width:0 }
+button,select { cursor:pointer; font-weight:800; touch-action:manipulation; box-shadow:0 4px var(--ink) }
+button:active,button.down { transform:translateY(3px); box-shadow:0 1px var(--ink); filter:brightness(.91) }
+button:disabled { opacity:.51; box-shadow:none; cursor:default }
+button:focus-visible,select:focus-visible,input:focus-visible { outline:4px solid #378ac4; outline-offset:3px }
+button.primary { background:var(--yellow) }
+button.mint { background:var(--mint) }
+button.quiet { font-size:.86rem; background:transparent; box-shadow:none; padding:7px 12px }
+label { display:grid; gap:5px; font-size:.88rem; font-weight:750; min-width:0 }
+input,select { font-size:1rem }
+canvas { display:block; max-width:100% }
+.stack,.panel,.hero,.row,.tiles,.pair { display:grid; gap:16px; min-width:0 }
+.stack { width:min(100%,640px); margin:auto }
+.panel { background:#fffdf6; border:2.5px solid var(--ink); border-radius:24px; box-shadow:0 6px var(--ink); padding:clamp(14px,2.4vw,28px); align-content:start }
+.row { display:flex; align-items:center; flex-wrap:wrap; gap:10px }
+.row > button { flex:auto }
+.pair { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.hero { grid-template-columns:1.65fr 1fr; align-items:center; gap:4vw }
+.hero .stack { gap:22px }
+.hero p { font-size:1.12rem; max-width:50ch }
+.tag { font-weight:900; font-size:.8rem; letter-spacing:.11em; text-transform:uppercase; color:#24675e }
+.board { width:100%; border:3px solid var(--ink); border-radius:20px; box-shadow:0 5px var(--ink); background:var(--ink); touch-action:none }
+.code { font:900 clamp(2.4rem,5vw,4.4rem)/1 ui-monospace,monospace; letter-spacing:.07em }
+.person { display:flex; align-items:center; gap:8px; padding:8px; border-radius:14px; background:#f0eadc; overflow-wrap:anywhere; font-size:.95rem }
+.person b { flex:1; min-width:0 }
+.person canvas { width:44px; border-radius:12px; border:5px solid var(--color); background:#fff7dc }
+.person button { margin-left:auto }
+#editor { width:min(100%,252px); justify-self:center; touch-action:none; image-rendering:pixelated; background:#fff7dc; border-radius:16px; outline:3px solid var(--ink) }
+.pens { display:flex; justify-content:center; gap:4px }
+.pens button { flex:1; max-width:42px; padding:0; height:36px; border-radius:12px; box-shadow:none }
+.pens [aria-pressed=true] { outline:3px solid var(--ink); outline-offset:1px; transform:translateY(-4px) }
+.tiles { grid-template-columns:repeat(2,1fr); gap:10px }
+.tiles button { display:grid; place-items:center; font-size:.94rem; padding:9px 5px; overflow-wrap:anywhere }
+.tiles canvas { height:42px }
+.tiles small { font-size:.74rem; font-weight:550 }
+.tiles button.claimed { background:#d5d5c9 }
+.pad { width:178px; margin:auto; display:grid; gap:7px; grid-template-columns:repeat(3,1fr) }
+.pad button { font-size:1.3rem; padding:8px 0 }
+.pad button:first-child { grid-column:2 }
+.pad button:nth-child(2) { grid-column:1 }
+.pad button:last-child { grid-column:2 }
+body.live { background:#131f33; color:white; padding:0 }
+.live header,.live main:not(.screen) { display:none }
+.screen { width:100%; height:100dvh; padding:5px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; overflow:hidden }
+.screen .board { width:min(100%, (100dvh - 120px)*16/9); max-height:calc(100dvh - 120px); border:0; border-radius:8px; box-shadow:none; object-fit:contain }
+.screen .row { justify-content:center; gap:7px; font-weight:800; font-size:clamp(.8rem,1.6vw,1.3rem) }
+.screen button { border-color:#fff9 }
+.screen .chip { font-size:clamp(.68rem,1.35vw,1.3rem); max-width:28vw; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.controls { min-height:50dvh; display:flex; align-items:center; justify-content:space-between; user-select:none; -webkit-touch-callout:none; touch-action:none; gap:9px }
+.controls button { height:clamp(76px,25vh,160px); padding:4px; font-size:clamp(1rem,3vw,2rem); flex:1; touch-action:none }
+.controls button:nth-child(-n+2) { font-size:2rem }
+.controls button:last-child { flex:1.28 }
+.controls [aria-pressed=true] { background:var(--ink); color:var(--mint) }
+h2 { overflow-wrap:anywhere }
+output:not(:empty) { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#842d38; color:white; font-weight:700; padding:14px 18px; border-radius:15px; width:max-content; max-width:95vw; z-index:5; pointer-events:none }
+@media(max-width:780px) {
+  .hero { grid-template-columns:1fr; gap:24px }
+  .hero .stack { gap:12px }
+  .hero p { font-size:1rem }
+  .hero .panel { width:min(100%,640px); margin:auto }
+  main { padding-top:6px }
+  header { padding:14px 0 }
+  .panel { gap:13px }
+  .stack { gap:13px }
+  .pair { gap:9px }
+  select { padding:10px 4px }
+}
+@media(max-width:450px) {
+  .controls { display:grid; grid-template-columns:1fr 1fr; align-content:center; gap:17px }
+  .controls button { height:18vh }
+  .controls button:last-child { font-size:1.4rem }
+  .tiles button { min-height:104px }
+}
+@media(max-height:500px) and (orientation:landscape) {
+  body:has(.controls) header,body:has(.pad) header { display:none }
+  .stack:has(.pad) { grid-template-columns:1.4fr 1fr; width:100%; align-items:start }
+  .stack:has(.pad) .panel { grid-column:2; grid-row:1 / span 3; gap:7px; padding:8px }
+  .stack:has(.pad) .pad button { padding:2px }
+  .controls { min-height:45dvh }
+}

@@ -255,3 +255,13 @@ test("riders on attached solids are carried by the drive",()=>{
     }
   }
 });
+
+test("a projectile stopped by a wall stays spent until the next shot",()=>{
+  const state=race({...setup(),blocks:[shape("gun",10,5),shape("step",13,5)]});
+  const empty=new Map();
+  for(let i=0;i<120;i++) tick(state,empty);
+  assert.equal(state.field.rays.length,0);
+  for(let i=0;i<70;i++) tick(state,empty);
+  assert.equal(state.field.rays.length,1);
+  assert.ok(state.field.rays[0].x<13);
+});

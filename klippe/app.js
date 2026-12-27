@@ -283,9 +283,16 @@ function build() {
     if(demo) { update(); return; }
     demo={...room,blocks:[...room.blocks,candidate]};
     preview.textContent="Zurück zum Bau";
-    const start=performance.now();
+    // Advance the same fixed-step field as the display. Keep spent projectiles
+    // between frames so that shots cannot reappear behind a wall in the preview.
+    const state=race({...demo,players:[]});
+    const empty=new Map();
+    let last=performance.now(), elapsed=0;
     function animate(now) {
-      paint(c,demo,{preview:(now-start)/1000});
+      elapsed+=Math.min(0.1,(now-last)/1000);
+      last=now;
+      while(elapsed>=STEP) { tick(state,empty); elapsed-=STEP; }
+      paint(c,demo,{state});
       frame=requestAnimationFrame(animate);
     }
     frame=requestAnimationFrame(animate);

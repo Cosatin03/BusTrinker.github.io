@@ -120,8 +120,8 @@ export function icon(kind) {
   return el;
 }
 const backgrounds=new Map();
-export function paint(canvas,room,{state,ghost,grid=false,valid=true,cover=false,selected=null,preview=null}={}) {
-  const c=canvas.getContext("2d"),l=levels[room.level],t=state?.t??preview??0;
+export function paint(canvas,room,{state,ghost,grid=false,valid=true,cover=false,selected=null}={}) {
+  const c=canvas.getContext("2d"),l=levels[room.level],t=state?.t??0;
   if(!backgrounds.has(l)) {
     const bg=document.createElement("canvas");
     bg.width=1280; bg.height=720;
@@ -134,7 +134,7 @@ export function paint(canvas,room,{state,ghost,grid=false,valid=true,cover=false
     for(let i=6;i<=26;i++) rect(c,i*40,0,2,720,"#19243b42");
     for(let i=0;i<18;i++) rect(c,240,i*40,800,2,"#19243b42");
   }
-  const f=state?.field||field(room,t,new Map(),grid && preview===null);
+  const f=state?.field||field(room,t,new Map(),grid);
   drawField(c,room,f,t,grid,selected);
   if(ghost) {
     c.globalAlpha=0.8;

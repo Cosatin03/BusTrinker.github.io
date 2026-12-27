@@ -104,6 +104,8 @@ try {
   }
   const screen=await pageAt(1366);
   await screen.setViewportSize({width:1366,height:768});
+  // Deterministic first draft includes a raft and spikes.
+  await screen.addInitScript(()=>{Math.random=()=>0;});
   await screen.goto(base);
   await screen.getByText("Auf die Klippe",{exact:false}).first().click();
   await screen.screenshot({path:resolve(results,"klippe-home.png")});
@@ -129,22 +131,29 @@ try {
   await screen.getByText("Partie starten").click();
   await a.locator(".tiles").waitFor();
   await a.screenshot({path:resolve(results,"klippe-pick.png"),fullPage:true});
-  await Promise.all(phones.map(phone=>phone.locator(".tiles button").first().tap({timeout:1500}).catch(()=>{})));
+  await Promise.all(phones.map(phone=>phone.locator(".tiles button").filter({hasText:"Fähre"}).tap({timeout:1500}).catch(()=>{})));
   await screen.waitForFunction(()=>document.querySelectorAll(".chip").length===2 &&
     [...document.querySelectorAll(".chip")].some(n=>n.textContent.includes(" · ")));
   assert.equal(current().players.filter(p=>p.pick).length,1);
   const loser=current().players.find(p=>!p.pick).name==="Ada"?a:b;
   await loser.locator(".tiles button.claimed").waitFor();
-  await loser.locator(".tiles button:enabled").first().tap();
+  const winner=loser===a?b:a;
+  await loser.locator(".tiles button").filter({hasText:"Stacheln"}).tap();
   await b.locator(".pad").waitFor();
   await b.reload();
   await b.locator(".pad").waitFor();
   await fit(a);
   await a.screenshot({path:resolve(results,"klippe-build.png"),fullPage:true});
   await a.locator(".pad").waitFor();
-  await a.getByText("Setzen",{exact:true}).tap();
-  await a.getByText("Bereit zum Start").waitFor();
-  await b.getByText("Auslassen",{exact:true}).tap();
+  await winner.getByText("Setzen",{exact:true}).tap();
+  await winner.getByText("Bereit zum Start").waitFor();
+  await loser.getByText("Kleber",{exact:true}).tap();
+  await loser.getByText("Testlauf",{exact:true}).tap();
+  await loser.getByText("Zurück zum Bau").waitFor();
+  await fit(loser);
+  await loser.screenshot({path:resolve(results,"klippe-glue.png"),fullPage:true});
+  await loser.getByText("Zurück zum Bau").tap();
+  await loser.getByText("Ankleben",{exact:true}).tap();
   await a.locator(".controls").waitFor();
   await b.locator(".controls").waitFor();
   await a.getByText("Direkt verbunden").waitFor();
@@ -162,9 +171,12 @@ try {
   await screen.getByText("Nächste Runde").click();
   await b.locator(".tiles").waitFor();
   assert.equal(current().round,2);
-  assert.equal(current().blocks.length,1);
+  assert.equal(current().blocks.length,2);
+  const [raft,spikes]=current().blocks;
+  assert.equal(spikes.parent,raft.uid);
+  assert.equal(spikes.kind,"spike");
   assert.deepEqual(errors,[]);
-  console.log("PASS catalog, display + 2 controllers, drawing, simultaneous picks, reload, WebRTC and Firestore input, scoring");
+  console.log("PASS catalog, display + 2 controllers, drawing, simultaneous picks, glued spikes on raft, reload, WebRTC and Firestore input, scoring");
 } finally {
   await browser?.close();
   server.close();

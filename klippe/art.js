@@ -110,11 +110,35 @@ function background(c,l) {
   label(c,"ZIEL",1160,y+43,21,"white");
   label(c,"START  →",114,l.start*40+43,21,"white");
 }
-const glyphs={
-  plank:"≡",box:"×",step:"▪",ice:"❄",gum:"●",belt:"❯❯",spring:"⇈",crack:"ϟ",raft:"↔",lift:"↕",cloud:"☁",blink:"◌",
-  spike:"▲",saw:"✹",fire:"♨",laser:"⊶",gun:"➤",mine:"✸",rain:"⋮",drone:"◉",fan:"➟",pull:"◎",dash:"➠",
-  wing:"⇧",shield:"◇",star:"★",gate:"◍",ball:"●",slow:"◷",erase:"✕",
+// Draw the pictograms as paths so TV browsers do not need a symbol font.
+const paths={
+  plank:"M-13 -6H13 M-13 0H13 M-13 6H13",
+  box:"M-18 -18H18V18H-18Z M-18 -18L18 18 M-18 18L18 -18",
+  step:"M-10 8V0H0V-8H10V8Z",
+  ice:"M0 -12V12 M-10 -6L10 6 M-10 6L10 -6 M-4 -9L0 -6L4 -9 M-4 9L0 6L4 9",
+  gum:"M-13 4Q-9 -10 -3 0Q1 8 4 -2Q8 -11 13 3",
+  belt:"M-14 -7L-7 0L-14 7 M-3 -7L4 0L-3 7 M8 -7L15 0L8 7",
+  crack:"M-5 -12L4 -5L-6 2L5 12",
+  raft:"M-15 0H15 M-9 -6L-15 0L-9 6 M9 -6L15 0L9 6",
+  lift:"M0 -11V11 M-6 -5L0 -11L6 -5 M-6 5L0 11L6 5",
+  cloud:"M-9 7C-19 7 -18 -3 -10 -3C-10 -13 7 -13 8 -4C18 -4 18 7 11 7Z",
+  blink:"M-9 -6V-9H-6 M6 -9H9V-6 M9 6V9H6 M-6 9H-9V6 M-3 0H3",
+  fire:"M-8 -8Q-4 -2 0 -7L-1 -3L12 0L0 4Q-10 11 -10 1Z",
+  laser:"M-11 -7V7 M-11 0H12 M6 -5L12 0L6 5",
+  gun:"M-9 -6H4V6H-9Z M-5 7V10 M9 0H12",
+  rain:"M-8 -7V0 M0 -3V6 M8 2V9 M8 -10V-7 M-8 7V9",
+  drone:"M-10 -7H10V6H-10Z M0 -7V-11 M-4 -1V1 M4 -1V1 M-6 10H6",
+  fan:"M-12 0H12 M6 -6L12 0L6 6 M-12 -7H-3 M-12 7H-3",
+  pull:"M0 0C3 6 9 -3 1 -5C-9 -7 -12 8 0 9Q11 10 11 -2",
+  dash:"M-10 -10L0 0L-10 10 M1 -10L11 0L1 10",
+  wing:"M-6 8L1 3L6 -5L8 -10L-8 -6L-6 8 M-6 -1L0 -3",
+  shield:"M0 -10L9 -7V0Q9 6 0 11Q-9 6 -9 0V-7Z",
+  gate:"M-2 -10C-13 -10 -13 10 -2 10C5 10 5 -10 -2 -10 M-2 0H12 M8 -4L12 0L8 4",
+  ball:"M-10 0A10 10 0 1 1 10 0A10 10 0 1 1 -10 0 M-5 -1L-2 -5",
+  slow:"M-18 0A18 18 0 1 1 18 0A18 18 0 1 1 -18 0 M0 -11V0L9 5",
+  erase:"M-10 4L3 -9L11 -1L2 8H-6Z M-4 -2L4 6 M-4 9H12",
 };
+const icons=new Map();
 export function tile(c,b,t=0) {
   const part=parts[b.kind], w=b.w*40,h=b.h*40;
   c.save();
@@ -140,8 +164,12 @@ export function tile(c,b,t=0) {
     c.lineWidth=3; c.strokeStyle=ink; c.stroke();
     rect(c,-29,-13,58,5,ink,2);
   } else {
-    label(c,glyphs[b.kind],0,-1,25);
-    if(["fire","laser","gate"].includes(b.kind)) label(c,"▸",13,-1,12);
+    if(!icons.has(b.kind)) icons.set(b.kind,new Path2D(paths[b.kind]));
+    c.translate(0,-2);
+    c.strokeStyle=ink;
+    c.lineWidth=3;
+    c.lineJoin=c.lineCap="round";
+    c.stroke(icons.get(b.kind));
   }
   c.restore();
 }

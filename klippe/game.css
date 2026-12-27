@@ -93,10 +93,80 @@ output:not(:empty) { position:fixed; bottom:16px; left:50%; transform:translateX
   .controls button:last-child { font-size:1.4rem }
   .tiles button { min-height:104px }
 }
-@media(max-height:500px) and (orientation:landscape) {
-  body:has(.controls) header,body:has(.pad) header { display:none }
-  .stack:has(.pad) { grid-template-columns:1.4fr 1fr; width:100%; align-items:start }
-  .stack:has(.pad) .panel { grid-column:2; grid-row:1 / span 3; gap:7px; padding:8px }
-  .stack:has(.pad) .pad button { padding:2px }
-  .controls { min-height:45dvh }
+.builder,.driver,.draft { display:grid; gap:12px; max-width:650px; margin:auto }
+.builder,.driver { user-select:none; -webkit-touch-callout:none; touch-action:none }
+.build-bar,.actions { display:flex; align-items:center; gap:8px }
+.build-bar { flex-wrap:wrap }
+.build-bar canvas { width:52px }
+.build-bar .quiet { margin-left:auto }
+.builder .board { grid-row:2 }
+.actions { flex-wrap:wrap }
+.actions .row,.actions button { flex:auto }
+.builder [aria-pressed=true] { background:#acf55b }
+.pad button { touch-action:none }
+@media(orientation:portrait) {
+  :is(.builder,.driver,.draft)::after {
+    content:"Handy quer halten für die Steuerung mit beiden Daumen";
+    background:#d8f6e8; color:#215748; font-size:.84rem; font-weight:750;
+    padding:8px; border-radius:12px; text-align:center; grid-row:1
+  }
+  .builder .board { grid-row:3 }
+}
+@media(orientation:landscape) {
+  body:has(.builder,.driver,.draft) {
+    background:radial-gradient(ellipse at 50% 30%,#2b4763,#10192e 85%); color:#fff9e6;
+    padding:0; overscroll-behavior:none
+  }
+  body:has(.builder,.driver,.draft) header { display:none }
+  main:has(.builder,.driver,.draft) {
+    width:100%; padding:max(5px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(9px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));
+    height:100dvh
+  }
+  .builder,.driver,.draft { height:100%; max-width:1200px; gap:clamp(5px,1.8dvh,12px) }
+  :is(.builder,.driver,.draft) .tag { color:#82e8d1; font-size:clamp(10px,1.6vw,15px); letter-spacing:.04em }
+  :is(.builder,.driver,.draft) button {
+    background:#30496a; color:white; border:1px solid #5b7695; box-shadow:0 4px #081122;
+    padding:4px; font-size:clamp(12px,1.9vw,19px)
+  }
+  :is(.builder,.driver) button:active,:is(.builder,.driver) button.down { box-shadow:0 1px #081122 }
+  :is(.builder,.driver) button.primary { background:#ffd052; border-color:#ffed9c; color:#19233b; box-shadow:0 5px #b17524 }
+  :is(.builder,.driver) button[aria-pressed=true] { background:#7ce6c9; border-color:#afffeb; color:#102a31 }
+  .builder {
+    grid-template-columns:clamp(118px,20vw,226px) minmax(0,1fr) clamp(103px,17vw,195px);
+    grid-template-rows:clamp(34px,13dvh,60px) minmax(0,1fr) clamp(26px,11dvh,54px);
+    column-gap:1.6vw; align-items:center
+  }
+  .build-bar { grid-area:1/1/2/-1; flex-wrap:nowrap; border-bottom:1px solid #ffffff25; padding-bottom:4px }
+  .build-bar strong { font-size:clamp(14px,2.4vw,25px) }
+  .build-bar canvas { width:min(8vw,15dvh) }
+  .build-bar .tag { margin:auto }
+  .build-bar .quiet { background:transparent; padding:4px 10px; box-shadow:none; min-height:30px }
+  .builder .board { grid-area:2/2; width:100%; max-height:100%; height:auto; aspect-ratio:16/9;
+    max-width:calc((100dvh - 26dvh - 35px)*16/9); justify-self:center;
+    border-radius:12px; border:2px solid #89b3ce; box-shadow:0 5px 16px #08112088 }
+  .builder .pad { grid-area:2/1; width:100%; max-width:65dvh; aspect-ratio:1; gap:4px;
+    grid-template-rows:repeat(3,1fr); background:radial-gradient(circle,#17283c 12%,#081325 13% 48%,transparent 49%) }
+  .builder .pad button { font-size:clamp(19px,3.8vw,38px); border-radius:30%; line-height:1 }
+  .builder .actions { grid-area:2/3; display:grid; gap:clamp(7px,2.6dvh,16px) }
+  .builder .actions .row { display:contents }
+  .builder .actions button { min-height:clamp(32px,12dvh,62px); line-height:1.05 }
+  .builder .actions .primary { min-height:clamp(41px,17dvh,86px); font-size:clamp(14px,2.25vw,23px) }
+  .builder small { grid-area:3/1/4/-1; text-align:center; color:#d5e6f4; font-size:clamp(11px,1.75vw,16px); line-height:1.15 }
+  .driver { grid-template-columns:1fr 1fr; grid-template-rows:auto 1fr auto; align-items:center }
+  .driver .person { background:transparent; justify-self:end; padding:0 }
+  .driver .person canvas { width:min(13dvh,50px) }
+  .driver .controls,.driver p { grid-column:1/-1 }
+  .driver .controls { min-height:0; height:100%; gap:2vw }
+  .driver .controls button { height:min(43dvh,22vw); border-radius:28%; font-size:clamp(18px,3.5vw,36px) }
+  .driver .controls button:nth-child(2) { margin-right:10vw }
+  .driver .controls button:nth-child(-n+2) { font-size:6vw }
+  .driver p { font-size:clamp(11px,1.7vw,16px); text-align:center }
+  .draft { grid-template-rows:auto auto 1fr }
+  .draft p { display:none }
+  .draft h2 { font-size:clamp(19px,6dvh,34px) }
+  .draft .tiles { grid-template-columns:repeat(4,1fr); grid-template-rows:repeat(2,1fr); padding-bottom:4px }
+  .draft .tiles:has(button:nth-child(6):last-child) { grid-template-columns:repeat(3,1fr) }
+  .draft .tiles button { min-height:0; line-height:1.1 }
+  .draft .tiles canvas { height:min(12dvh,56px) }
+  .draft .tiles small { font-size:clamp(10px,1.5vw,15px) }
 }

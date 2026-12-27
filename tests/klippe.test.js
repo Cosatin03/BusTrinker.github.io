@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {levels,parts,lobby,transition,shape,allowed,LIMIT,STEP} from "../klippe/core.js";
-import {race,tick,results,field} from "../klippe/race.js";
+import {levels,parts,lobby,transition,shape,allowed,attach,snap,removal,blockId,LIMIT,STEP} from "../klippe/core.js";
+import {race,tick,results,field,contact} from "../klippe/race.js";
 import {Room,link} from "../klippe/network.js";
 import {MemoryFirestore} from "./memory-firestore.js";
 
@@ -165,4 +165,103 @@ test("fallback input is isolated by room and delivered once despite repeated sna
   display.close();remote.close();
   assert.equal(db.watchers.size,0);
   assert.deepEqual(errors,[]);
+});
+
+test("glue chains keep offsets, ownership and swept space on every drive",()=>{
+  for(const kind of ["raft","lift","drone"]) {
+    const base=shape(kind,13,6);
+    const step=attach(shape("step",13,5),base);
+    const spike={...attach(shape("spike",13,4),step),owner:"B"};
+    const r={...setup(),blocks:[base]};
+    assert.ok(allowed(r,step));
+    r.blocks.push(step);
+    assert.ok(allowed(r,spike));
+    r.blocks.push(spike);
+    for(const t of [0,0.6,1.9,3.8]) {
+      const [a,b,c]=field(structuredClone(r),t).objects;
+      assert.equal(c.owner,"B");
+      assert.ok(Math.abs(a.y-c.y-2)<1e-8 && a.x===c.x);
+      assert.ok(Math.abs(a.dy-b.dy)<1e-8 && a.dx===b.dx);
+    }
+    assert.equal(allowed(r,shape("step",kind==="lift"?13:11,kind==="lift"?2:4)),false);
+    assert.equal(allowed(r,attach(shape("box",8,3),base)),false);
+    assert.equal(allowed(r,attach(shape("lift",13,7),base)),false);
+    assert.equal(removal(r,shape("erase",13,5)).size,2);
+    assert.equal(removal(r,shape("erase",13,6)).size,3);
+  }
+});
+
+test("adhesive rejects changed or missing parents, conflicts and out-of-bounds paths",()=>{
+  let r=act(setup(),"tv","timeout");
+  r.players[0].pick="raft"; r.players[1].pick="spike";
+  r=act(r,"A","place",{x:8,y:5,r:0});
+  const base=r.blocks[0], candidate=snap(r,shape("spike",8,4));
+  assert.equal(candidate.parent,blockId(base));
+  assert.ok(!allowed(r,attach(shape("spike",7,4),base)));
+  assert.ok(!allowed(r,attach(shape("step",11,4),base)));
+  assert.throws(()=>act({...r,blocks:[]},"B","place",candidate));
+  assert.throws(()=>act({...r,blocks:[base,shape("step",10,4)]},"B","place",candidate));
+  r=act(r,"B","place",candidate);
+  assert.equal(r.blocks[1].owner,"B");
+  assert.equal(r.blocks[1].motor,"raft");
+  assert.equal(r.phase,"race");
+});
+
+test("tooth edges rotate with the strip and round traps leave corners clear",()=>{
+  const probe=(x,y)=>({x:x-.01,y:y-.01,w:.02,h:.02});
+  for(let r=0;r<4;r++) {
+    const b=shape("spike",10,7,r);
+    const at=(u,v)=>probe(b.x+b.w/2+u*Math.cos(r*Math.PI/2)-v*Math.sin(r*Math.PI/2),
+      b.y+b.h/2+u*Math.sin(r*Math.PI/2)+v*Math.cos(r*Math.PI/2));
+    assert.equal(contact(at(-.75,-.38),b),true);
+    assert.equal(contact(at(-.5,-.38),b),false);
+    assert.equal(contact(at(-.5,.43),b),true);
+  }
+  assert.equal(contact(probe(10.03,7.03),shape("saw",10,7)),false);
+  assert.equal(contact(probe(10.5,7.5),shape("saw",10,7)),true);
+});
+
+test("beams stop at solids, shots leave moving barrels, attached portals work both ways",()=>{
+  const base=shape("lift",12,5);
+  const room={...setup(),blocks:[base,attach(shape("gun",14,5),base)]};
+  const f=field(room,0.5);
+  assert.ok(f.objects[1].y>6);
+  assert.equal(f.rays[0].y,5.24);
+  room.blocks=[shape("laser",10,5),shape("step",13,5)];
+  const ray=field(room,2).rays[0];
+  assert.equal(ray.x+ray.w,13);
+  room.blocks=[base,attach(shape("gate",14,5),base)];
+  const state=race(room);
+  const p=state.runners[0];
+  state.t=0.5;
+  Object.assign(p,{x:14,y:6.5});
+  tick(state,new Map());
+  assert.equal(p.x,18);
+  p.gate=0;
+  tick(state,new Map());
+  assert.equal(p.x,14);
+});
+
+test("riders on attached solids are carried by the drive",()=>{
+  for(const kind of ["lift","raft"]) {
+    const base=shape(kind,14,7);
+    const state=race({...setup(),blocks:[base,attach(shape("step",14,6),base)]});
+    const p=state.runners[0];
+    Object.assign(p,{x:14.1,y:6-p.h,ride:1});
+    for(let i=0;i<500;i++) {
+      tick(state,new Map());
+      const b=state.field.objects[1];
+      assert.ok(Math.abs(p.y+p.h-b.y)<0.001 && Math.abs(p.x-b.x-0.1)<0.001);
+    }
+  }
+});
+
+test("a projectile stopped by a wall stays spent until the next shot",()=>{
+  const state=race({...setup(),blocks:[shape("gun",10,5),shape("step",13,5)]});
+  const empty=new Map();
+  for(let i=0;i<120;i++) tick(state,empty);
+  assert.equal(state.field.rays.length,0);
+  for(let i=0;i<70;i++) tick(state,empty);
+  assert.equal(state.field.rays.length,1);
+  assert.ok(state.field.rays[0].x<13);
 });

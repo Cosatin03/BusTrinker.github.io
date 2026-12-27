@@ -53,23 +53,86 @@ export function shape(kind,x,y,r=0) {
   const part = parts[kind], swap = kind !== "belt" && r%2;
   return {kind,x,y,r,w:swap?part.h:part.w,h:swap?part.w:part.h};
 }
+// The editor always uses rest positions. A glued assembly shares one translation,
+// so its members only need to avoid one another in this coordinate system.
+export const blockId = b => b.uid ?? [b.kind,b.x,b.y].join("/");
+export const drive = b => b.motor || (["raft","lift","drone"].includes(b.kind) ? b.kind : null);
+export const glueable = kind => !["erase","lift","raft","drone"].includes(kind);
+export function anchors(room) {
+  return room.blocks.filter(b=>drive(b) && (!b.parent ||
+    (parts[b.kind].solid && !["blink","crack","cloud"].includes(b.kind))));
+}
+export function attach(p,base) {
+  return {...p,parent:blockId(base),root:base.root??blockId(base),motor:drive(base)};
+}
+export function pieces(p) {
+  if(p.kind!=="gate") return [p];
+  const [dx,dy]=direction(p.r);
+  return [p,{...p,x:p.x+4*dx,y:p.y+4*dy,exit:true}];
+}
 export function footprint(p) {
-  const [dx,dy] = direction(p.r || 0);
-  switch(p.kind) {
-    case "gate": return [p,{...p,x:p.x+4*dx,y:p.y+4*dy}];
-    case "lift": return [{...p,y:p.y-2,h:p.h+4}];
-    case "drone": case "raft": return [{...p,x:p.x-2,w:p.w+4}];
-    case "saw": return [{...p,x:p.x-1,y:p.y-1,w:3,h:3}];
-    default: return [p];
+  return pieces(p).map(b=>{
+    switch(drive(p) || p.kind) {
+      case "lift": return {...b,y:b.y-2,h:b.h+4};
+      case "drone": case "raft": return {...b,x:b.x-2,w:b.w+4};
+      case "saw": return {...b,x:b.x-1,y:b.y-1,w:3,h:3};
+      default: return b;
+    }
+  });
+}
+function touches(a,b) {
+  const x=Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x);
+  const y=Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y);
+  return (x===0 && y>0) || (y===0 && x>0);
+}
+export function removal(room,p) {
+  const target=room.blocks.find(b=>pieces(b).some(o=>overlap(p,o)));
+  const ids=new Set();
+  if(target) {
+    ids.add(blockId(target));
+    // Parents are always added before their children.
+    for(const b of room.blocks) if(ids.has(b.parent)) ids.add(blockId(b));
   }
+  return ids;
 }
 export function allowed(room,p) {
   if (![p.x,p.y,p.r].every(Number.isInteger) || p.r<0 || p.r>3 ||
       (!parts[p.kind].rotate && p.r) || (p.kind==="belt" && p.r%2)) return false;
-  const occupied = room.blocks.flatMap(footprint);
-  if (p.kind==="erase") return occupied.some(b=>overlap(p,b));
-  return footprint(p).every(b=>b.x>=6 && b.x+b.w<=26 && b.y>=0 && b.y+b.h<=HEIGHT &&
-    ![...levels[room.level].terrain,...occupied].some(o=>overlap(b,o)));
+  if(p.parent) {
+    const base=anchors(room).find(b=>blockId(b)===p.parent);
+    if(!base || !glueable(p.kind) || !touches(p,base) || drive(base)!==p.motor ||
+        p.root!==(base.root??blockId(base))) return false;
+  }
+  if(p.kind==="erase") return removal(room,p).size>0;
+  const path=footprint(p);
+  if(path.some(b=>b.x<6 || b.x+b.w>26 || b.y<0 || b.y+b.h>HEIGHT ||
+      levels[room.level].terrain.some(o=>overlap(b,o)))) return false;
+  return room.blocks.every(b=>{
+    const same=p.parent && p.root===(b.root??blockId(b));
+    const occupied=same?pieces(b):footprint(b);
+    return !(same?pieces(p):path).some(a=>occupied.some(o=>overlap(a,o)));
+  });
+}
+// Snap to the closest free edge. A turn or tap can select another joint.
+export function snap(room,p) {
+  let nearest=null, distance=Infinity;
+  for(const base of anchors(room)) {
+    function tryAt(x,y) {
+      const d=(p.x-x)**2+(p.y-y)**2;
+      if(d>=distance) return;
+      const candidate=attach({...p,x,y},base);
+      if(!allowed(room,candidate)) return;
+      distance=d;
+      nearest=candidate;
+    }
+    for(let x=base.x-p.w+1;x<base.x+base.w;x++) {
+      tryAt(x,base.y-p.h); tryAt(x,base.y+base.h);
+    }
+    for(let y=base.y-p.h+1;y<base.y+base.h;y++) {
+      tryAt(base.x-p.w,y); tryAt(base.x+base.w,y);
+    }
+  }
+  return nearest;
 }
 
 export const VERSION = "klippe-1";
@@ -91,6 +154,9 @@ function draft(room,random) {
   const draw = list => list[Math.floor(random()*list.length)];
   const picks=[draw(pool.filter(k=>parts[k].solid)),draw(pool.filter(k=>parts[k].hazard))];
   if (room.blocks.length) picks.push("erase");
+  if(!room.blocks.some(drive) && !picks.some(k=>drive({kind:k}))) {
+    picks.push(draw(["raft","lift","drone"]));
+  }
   while(picks.length<Math.max(6,room.players.length+2)) picks.push(draw(pool.filter(k=>!picks.includes(k))));
   room.choices=picks;
   for (const p of room.players) Object.assign(p,{pick:null,ready:false,result:null});
@@ -155,10 +221,19 @@ export function transition(old,id,a,random=Math.random) {
     case "place": case "pass":
       check(me && room.phase==="build" && !me.ready);
       if (a.type==="place") {
-        const p=shape(me.pick,a.x,a.y,a.r);
+        let p=shape(me.pick,a.x,a.y,a.r);
+        if(a.parent!=null) {
+          const base=anchors(room).find(b=>blockId(b)===a.parent);
+          check(base,"Die Klebestelle ist nicht mehr da.");
+          p=attach(p,base);
+        }
         check(allowed(room,p),"Dort ist kein Platz. Wähle ein anderes Feld.");
-        if(p.kind==="erase") room.blocks=room.blocks.filter(b=>!footprint(b).some(o=>overlap(o,p)));
-        else room.blocks.push({...p,owner:id});
+        if(p.kind==="erase") {
+          const ids=removal(room,p);
+          if(a.targets) check(JSON.stringify([...ids])===JSON.stringify(a.targets),
+            "Der Aufbau hat sich geändert. Prüfe die markierten Teile.");
+          room.blocks=room.blocks.filter(b=>!ids.has(blockId(b)));
+        } else room.blocks.push({...p,owner:id,uid:"b"+room.revision});
       }
       me.ready=true;
       if(ps.every(p=>p.ready)) advance(room);

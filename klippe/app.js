@@ -1,5 +1,5 @@
 import {getIdentity,readSaved,save,removeSaved,normalizeCode} from "../session.js";
-import {levels,parts,shape,allowed,STEP,LIMIT} from "./core.js";
+import {levels,parts,shape,allowed,anchors,snap,removal,glueable,blockId,STEP,LIMIT} from "./core.js";
 import {race,tick,results,field} from "./race.js";
 import {palette,blank,smile,face,icon,paint,cover} from "./art.js";
 import {Room,connect,watch,link} from "./network.js";
@@ -261,7 +261,7 @@ function selection() {
     b.disabled=!!owner || !!me().pick;
     tiles.append(b);
   }
-  show(stack(heading(),title(me().pick?parts[me().pick].name+" gehört dir!":"Schnapp dir ein Teil"),
+  show(el("section","draft",heading(),title(me().pick?parts[me().pick].name+" gehört dir!":"Schnapp dir ein Teil"),
     p(me().pick?"Gleich geht’s ans Bauen.":"Wer zuerst tippt, bekommt das Teil."),tiles));
 }
 function build() {
@@ -271,17 +271,66 @@ function build() {
     show(stack(heading(),title("Bereit zum Start"),c,p("Behalte das Spielfeld im Blick.")));
     return;
   }
-  const ghost=()=>shape(kind,cursor.x,cursor.y,cursor.r);
-  const place=btn("Setzen",()=>send("place",cursor),"primary");
+  const erasing=kind==="erase";
+  const canGlue=glueable(kind) && anchors(room).length>0;
+  let frame, candidate, targets, demo;
+  const hint=el("small");
+  const glue=btn("Kleber",()=>{
+    cursor.glue=!cursor.glue;
+    update();
+  });
+  const preview=btn("Testlauf",()=>{
+    if(demo) { update(); return; }
+    demo={...room,blocks:[...room.blocks,candidate]};
+    preview.textContent="Zurück zum Bau";
+    // Advance the same fixed-step field as the display. Keep spent projectiles
+    // between frames so that shots cannot reappear behind a wall in the preview.
+    const state=race({...demo,players:[]});
+    const empty=new Map();
+    let last=performance.now(), elapsed=0;
+    function animate(now) {
+      elapsed+=Math.min(0.1,(now-last)/1000);
+      last=now;
+      while(elapsed>=STEP) { tick(state,empty); elapsed-=STEP; }
+      paint(c,demo,{state});
+      frame=requestAnimationFrame(animate);
+    }
+    frame=requestAnimationFrame(animate);
+  },"quiet");
+  const place=btn("Setzen",()=>{
+    const {x,y,r,parent}=candidate;
+    send("place",{x,y,r,parent,targets:targets && [...targets]});
+  },"primary");
   function update() {
-    const valid=allowed(room,ghost());
-    paint(c,room,{grid:true,ghost:ghost(),valid});
-    place.disabled=!valid;
-    place.textContent=valid?(kind==="erase"?"Entfernen":"Setzen"):"Kein Platz";
+    cancelAnimationFrame(frame);
+    demo=null;
+    preview.textContent="Testlauf";
+    const raw=shape(kind,cursor.x,cursor.y,cursor.r);
+    const glued=cursor.glue && snap(room,raw);
+    candidate=glued || raw;
+    if(glued) Object.assign(cursor,{x:glued.x,y:glued.y});
+    const valid=(!cursor.glue || !!glued) && allowed(room,candidate);
+    targets=erasing?removal(room,candidate):null;
+    const scene=glued?{...room,blocks:[...room.blocks,candidate]}:room;
+    paint(c,scene,{grid:true,ghost:glued?null:candidate,valid,selected:targets});
+    glue.setAttribute("aria-pressed",!!cursor.glue);
+    glue.textContent=cursor.glue?"Kleber ✓":"Kleber";
+    glue.disabled=!canGlue && !cursor.glue;
+    preview.disabled=place.disabled=!valid;
+    place.textContent=erasing?(valid?"Entfernen ("+targets.size+")":"Teil wählen"):
+      valid?(glued?"Ankleben":"Setzen"):"Kein Platz";
+    if(erasing) hint.textContent="Tippe auf das Teil. Alles rot Markierte wird mit entfernt.";
+    else if(glued) {
+      const base=room.blocks.find(b=>blockId(b)===glued.parent);
+      hint.textContent="Klebt an "+parts[base.kind].name+". Tippe an eine andere Kante oder drehe das Teil.";
+    } else if(cursor.glue) hint.textContent="Keine freie Klebestelle. Drehe das Teil oder schalte den Kleber aus.";
+    else if(canGlue) hint.textContent="Mit Kleber rastet dein Teil an der nächsten freien Kante ein.";
+    else hint.textContent=glueable(kind)?"Kleber wird verfügbar, sobald eine Fähre, ein Aufzug oder eine Drohne steht.":"Gestrichelt siehst du den Fahrweg.";
   }
   function move(x,y) {
-    cursor.x=Math.max(6,Math.min(26-ghost().w,x));
-    cursor.y=Math.max(0,Math.min(18-ghost().h,y));
+    const size=shape(kind,0,0,cursor.r);
+    cursor.x=Math.max(6,Math.min(26-size.w,x));
+    cursor.y=Math.max(0,Math.min(18-size.h,y));
     update();
   }
   function tap(e) {
@@ -291,15 +340,41 @@ function build() {
   c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);tap(e);};
   c.onpointermove=e=>{if(c.hasPointerCapture(e.pointerId)) tap(e);};
   const pad=el("div","pad");
-  for(const [s,x,y] of [["↑",0,-1],["←",-1,0],["→",1,0],["↓",0,1]])
-    pad.append(btn(s,()=>move(cursor.x+x,cursor.y+y)));
-  const actions=row(place);
-  if(part.rotate) actions.prepend(btn("Drehen",()=>{
+  let repeat;
+  function releasePad() { clearTimeout(repeat); }
+  for(const [s,x,y] of [["↑",0,-1],["←",-1,0],["→",1,0],["↓",0,1]]) {
+    const step=()=>move(cursor.x+x,cursor.y+y);
+    const key=btn(s,e=>{if(!e.detail) step();});
+    key.onpointerdown=e=>{
+      if(!e.isPrimary || e.button!==0) return;
+      key.setPointerCapture(e.pointerId);
+      releasePad();
+      step();
+      repeat=setTimeout(function again(){
+        step();
+        repeat=setTimeout(again,110);
+      },330);
+    };
+    key.onpointerup=key.onpointercancel=key.onlostpointercapture=releasePad;
+    key.oncontextmenu=e=>e.preventDefault();
+    pad.append(key);
+  }
+  const tools=row();
+  if(part.rotate) tools.append(btn("Drehen",()=>{
     cursor.r=(cursor.r+(kind==="belt"?2:1))%4;
     move(cursor.x,cursor.y);
   }));
-  show(stack(heading(),c,p("Tippe ins Raster. Mit den Pfeilen verschiebst du dein Teil."),
-    panel(title(part.name),p(part.hint),pad,actions,btn("Auslassen",()=>send("pass"),"quiet"))));
+  if(glueable(kind)) tools.append(glue);
+  if(!erasing) tools.append(preview);
+  const bar=el("div","build-bar",icon(kind),el("strong","",part.name),heading(),
+    btn("Auslassen",()=>send("pass"),"quiet"));
+  show(el("section","builder",bar,pad,c,el("div","actions",tools,place),hint));
+  addEventListener("blur",releasePad);
+  stopView=()=>{
+    cancelAnimationFrame(frame);
+    releasePad();
+    removeEventListener("blur",releasePad);
+  };
   update();
 }
 function controller() {
@@ -343,7 +418,7 @@ function controller() {
     if(e.type==="keyup") release(e.code);
     else {pointers.set(e.code,names[e.code]); update();}
   }
-  show(stack(row(heading(),status),person(me()),pad,p("Tippe auf Sprint, um ihn ein- oder auszuschalten. Für einen Wandsprung an der Wand erneut springen.")));
+  show(el("section","driver",row(heading(),status),person(me()),pad,p("Tippe auf Sprint, um ihn ein- oder auszuschalten. Für einen Wandsprung an der Wand erneut springen.")));
   addEventListener("keydown",keyboard);
   addEventListener("keyup",keyboard);
   addEventListener("blur",clear);

@@ -1,49 +1,100 @@
-import {levels,parts,direction,overlap,footprint,WIDTH,HEIGHT,LIMIT,STEP} from "./core.js";
+import {levels,parts,direction,overlap,pieces,drive,WIDTH,HEIGHT,LIMIT,STEP} from "./core.js";
 
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
-const moving=(b,t)=>{
-  switch(b.kind) {
+function moving(b,t) {
+  switch(drive(b) || b.kind) {
     case "drone": case "raft": return {...b,x:b.x+2*Math.sin(t*1.8)};
     case "lift": return {...b,y:b.y+2*Math.sin(t*1.8)};
     case "saw": return {...b,x:b.x+Math.cos(t*3),y:b.y+Math.sin(t*3)};
     default: return b;
   }
-};
-export function field(room,t,spent=new Map()) {
+}
+
+// Four teeth per strip. Transform the runner back into the unrotated strip,
+// then compare its deepest point to the nearest sloping edge.
+export const teeth=[0.25,0.75,1.25,1.75];
+export function contact(p,e) {
+  if(!overlap(p,e)) return false;
+  const x=p.x+p.w/2-e.x-e.w/2, y=p.y+p.h/2-e.y-e.h/2;
+  if(e.kind==="spike") {
+    const [dx,dy]=direction(e.r);
+    const u=1+x*dx+y*dy, v=0.5+y*dx-x*dy;
+    const half=(e.r%2?p.h:p.w)/2;
+    const depth=v+(e.r%2?p.w:p.h)/2;
+    return depth>0.85 || teeth.some(center=>Math.abs(center-u)<half+depth*0.25/0.85);
+  }
+  if(["saw","ball","slow","mine","pull","star","gun","rain","drone","gate","shield","wing"].includes(e.kind)) {
+    const d=Math.hypot(Math.max(0,Math.abs(x)-p.w/2),Math.max(0,Math.abs(y)-p.h/2));
+    return d<e.w/2;
+  }
+  return true;
+}
+
+function reach(p,solids,range,width) {
+  const [dx,dy]=direction(p.r);
+  const x=p.x+0.5,y=p.y+0.5;
+  let length=Math.min(range,dx>0?26-x:dx<0?x-6:dy>0?HEIGHT-y:y);
+  for(const b of solids) {
+    const gap=dx?Math.abs(y-b.y-b.h/2)-b.h/2:Math.abs(x-b.x-b.w/2)-b.w/2;
+    if(gap>=width/2) continue;
+    const dist=dx?(b.x+b.w/2-x)*dx-b.w/2:(b.y+b.h/2-y)*dy-b.h/2;
+    if(dist>=0) length=Math.min(length,dist);
+  }
+  return length;
+}
+
+export function field(room,t,spent=new Map(),rest=false) {
   const solids=[...levels[room.level].terrain], effects=[], objects=[], rays=[];
   for(const [index,b] of room.blocks.entries()) {
     if(t>=(spent.get(index)??Infinity)) continue;
-    const pos=moving(b,t), prev=moving(b,t-STEP);
+    const pos=rest?b:moving(b,t), prev=rest?b:moving(b,t-STEP);
     const p={...pos,index,dx:pos.x-prev.x,dy:pos.y-prev.y};
-    const [dx,dy]=direction(b.r);
     objects.push(p);
     if(parts[b.kind].solid) {
       p.off=b.kind==="blink" && t%3>1.9;
+      p.cracking=spent.has(index);
       if(!p.off) solids.push(p);
-      continue;
     }
-    const ray=(length,offset=0,width=0.56)=>{
-      const x=p.x+0.5+dx*(offset+length/2),y=p.y+0.5+dy*(offset+length/2);
+  }
+  for(const p of objects) {
+    if(parts[p.kind].solid) continue;
+    const [dx,dy]=direction(p.r);
+    function ray(range,width,active=true) {
+      const length=reach(p,solids,range,width);
+      if(length<=0) return;
+      const x=p.x+0.5+dx*length/2,y=p.y+0.5+dy*length/2;
       const w=dx?length:width,h=dy?length:width;
-      const zone={...p,x:x-w/2,y:y-h/2,w,h};
+      const zone={...p,x:x-w/2,y:y-h/2,w,h,active};
       rays.push(zone);
-      effects.push(zone);
-    };
-    switch(p.kind) {
-      case "fan": ray(4,0,1); break;
-      case "fire": if(t%2.5<1.35) ray(2.5); break;
-      case "laser": if(t%3>1.5) ray(4,0,0.22); break;
-      case "gun": ray(0.52,t%1.5*6); break;
-      case "rain": {
-        const drop={...p,x:p.x+0.22,y:p.y+t%2*7,w:0.56,h:0.56};
-        effects.push(drop); rays.push(drop); break;
+      if(active) effects.push(zone);
+    }
+    function shot(period,speed,right,down) {
+      const age=t%period, key="shot"+p.index;
+      if(t<(spent.get(key)??0)) return;
+      // A projectile inherits the muzzle position at launch, not its later motion.
+      const source=moving(room.blocks[p.index],t-age);
+      const x=source.x+0.5+right*(0.5+age*speed);
+      const y=source.y+0.5+down*(0.5+age*speed);
+      const ball={...p,x:x-0.26,y:y-0.26,w:0.52,h:0.52};
+      if(x<6 || x>26 || solids.some(s=>contact(s,ball))) {
+        spent.set(key,t-age+period);
+        return;
       }
+      effects.push(ball);
+      rays.push(ball);
+    }
+    switch(p.kind) {
+      case "fan": ray(4,1); break;
+      case "fire": ray(2.5,0.56,t%2.5<1.35); break;
+      case "laser": ray(4,0.18,t%3>1.5); break;
+      case "gun": shot(1.5,6,dx,dy); break;
+      case "rain": shot(2,7,0,1); break;
       case "mine": case "pull": {
         const radius=p.kind==="mine"?1:3;
         effects.push({...p,x:p.x-radius,y:p.y-radius,w:1+radius*2,h:1+radius*2});
         break;
       }
-      case "gate": effects.push(...footprint(p)); break;
+      case "gate": effects.push(...pieces(p)); break;
       default: effects.push(p);
     }
   }
@@ -81,7 +132,7 @@ function move(p,input,state) {
   p.vy=Math.min(p.wall?5:21,p.vy+34*STEP);
   let dt=STEP;
   for(const e of effects) {
-    if(!overlap(p,e) || state.spent.has(e.index)) continue;
+    if(!contact(p,e) || state.spent.has(e.index)) continue;
     // Projectiles and area effects cannot hit runners waiting at the start.
     if(p.x+p.w<=6 || p.x>=26) continue;
     const [dx,dy]=direction(e.r);
@@ -101,7 +152,7 @@ function move(p,input,state) {
       case "ball": p.vx=Math.sign(x)*11; p.vy=y<=0?-18:12; p.lock=t+0.15; break;
       case "gate":
         if(t>=p.gate) {
-          const sign=e.x===state.room.blocks[e.index].x && e.y===state.room.blocks[e.index].y?1:-1;
+          const sign=e.exit?-1:1;
           p.x+=sign*4*dx; p.y+=sign*4*dy; p.gate=t+0.8;
         }
         break;
@@ -112,7 +163,7 @@ function move(p,input,state) {
   p.x=clamp(p.x+sx,0,WIDTH-p.w);
   p.wall=0;
   for(const b of solids) {
-    if(b.kind==="cloud" || !overlap(p,b) || p.y+p.h<=b.y+0.025 || p.y>=b.y+b.h-0.025) continue;
+    if(b.kind==="cloud" || !overlap(p,b) || p.y+p.h<=b.y-(b.dy||0)+0.001 || p.y>=b.y+b.h-(b.dy||0)-0.001) continue;
     p.wall=p.x+p.w/2<b.x+b.w/2?1:-1;
     p.x=p.wall===1?b.x-p.w:b.x+b.w;
     p.vx=0;

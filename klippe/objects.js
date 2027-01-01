@@ -172,7 +172,7 @@ function special(c,b,t) {
         c.beginPath(); c.arc(6,0,11,0,Math.PI);
         finish(c,null,ink,7); finish(c,null,"#d5a5ff",3);
       }
-      disc(c,0,0,8,ink,"#ebdbff",2);
+      disc(c,0,0,27,"#00000b","#b48dff",4); oval(c,0,0,37,11,null,"#ffcf94",3); disc(c,0,0,19,"black",null);
       break;
     case "dash":
       for(let i=0;i<3;i++) {
@@ -245,6 +245,7 @@ export function tile(c,b,t=0) {
       stripe(c,-53,-15,106,"white");
       break;
     case "gum":
+      if(b.bonded) { box(c,-39,-18,78,36,"#91d853",8); stripe(c,-30,-12,60,pearl); break; }
       box(c,-39,-18,78,35,"#c64e89",9);
       for(let x=-32;x<36;x+=16) oval(c,x,-6,8,12+4*Math.sin(x+t*2),"#ff85b4",ink,2);
       box(c,-38,-18,76,15,"#ff85b4",6,null);

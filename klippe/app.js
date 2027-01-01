@@ -1,6 +1,7 @@
 import {getIdentity,readSaved,save,removeSaved,normalizeCode} from "../session.js";
 import {levels,parts,shape,allowed,anchors,snap,removal,glueable,blockId,STEP,LIMIT} from "./core.js";
 import {race,tick,results,field} from "./race.js";
+import {tile,outline} from "./objects.js";
 import {palette,blank,smile,face,icon,paint,cover} from "./art.js";
 import {Room,connect,watch,link} from "./network.js";
 
@@ -10,7 +11,7 @@ const saved=readSaved(key), user=readSaved(profile);
 const params=new URLSearchParams(location.search);
 const invite=normalizeCode(params.get("room"));
 let session,room,unsub,busy=false,stopView=()=>{},noticeTimer;
-let draftLevel=0,draftRounds=5,cursor,previousStage=-1,direct=false;
+let draftLevel=0,draftRounds=0,draftTarget=10,cursor,previousStage=-1,direct=false;
 const peers=new Map(),inputs=new Map();
 
 function el(tag,cls="",...children) {
@@ -163,7 +164,13 @@ function syncPeers() {
   for(const id of ids) {
     if(peers.has(id)) continue;
     const receive=packet=>{
-      if(packet.stage!==room.stage || room.phase!=="race") return;
+      if(packet.stage!==room.stage) return;
+      if(room.phase==="build" && [packet.x,packet.y,packet.r].every(Number.isInteger) &&
+          packet.r>=0 && packet.r<4 && packet.x>=6 && packet.x<26 && packet.y>=0 && packet.y<18) {
+        inputs.set(id,packet);
+        return;
+      }
+      if(room.phase!=="race") return;
       const prev=inputs.get(id);
       inputs.set(id,{...packet,tap:prev?.tap || (packet.jumpId && packet.jumpId!==prev?.jumpId),at:performance.now()});
     };
@@ -185,7 +192,7 @@ function apply(next) {
   if(fresh) {
     previousStage=room.stage;
     inputs.clear();
-    draftLevel=room.level; draftRounds=room.rounds;
+    draftLevel=room.level; draftRounds=room.rounds; draftTarget=room.target||10;
     cursor={x:14,y:8,r:0};
   }
   syncPeers();
@@ -215,8 +222,8 @@ function full() {
   return btn("Vollbild",async()=>{
     try {
       if(document.fullscreenElement) await document.exitFullscreen();
-      else await document.documentElement.requestFullscreen();
-    } catch { notice("Dieser Browser unterstützt kein Vollbild."); }
+      else await document.documentElement.requestFullscreen({navigationUI:"hide"});
+    } catch { notice("Falls Vollbild gesperrt ist, öffne die Seite über „Zum Home-Bildschirm“ im Browsermenü."); }
   },"quiet");
 }
 function waiting() {
@@ -235,23 +242,30 @@ function waiting() {
         try { await navigator.clipboard.writeText(url.href); notice("Einladungslink kopiert."); }
         catch { prompt("Einladungslink",url.href); }
       },"quiet")));
-  } else main.append(p(me().name+", dein Handy ist der Controller."));
+  } else main.append(full(),p(me().name+", dein Handy ist der Controller."));
   const c=board();
   const preview=()=>paint(c,{...room,level:draftLevel});
   if(admin()) {
     main.append(c);
     preview();
+    const target=select("Punkteziel",[5,10,15,20].map(n=>[n,n]),draftTarget,n=>draftTarget=n);
+    target.style.display=draftRounds?"none":"grid";
     players.append(el("div","pair",
       select("Strecke",levels.map((l,i)=>[i,l.name]),draftLevel,n=>{draftLevel=n;preview();}),
-      select("Runden",[3,5,8,10].map(n=>[n,n]),draftRounds,n=>draftRounds=n)));
-    const start=btn("Partie starten",()=>send("start",{level:draftLevel,rounds:draftRounds}),"primary");
+      select("Runden",[[0,"Ohne Limit"],...[3,5,8,10].map(n=>[n,n])],draftRounds,n=>{
+        draftRounds=n; target.style.display=n?"none":"grid";
+      })),target);
+    const start=btn("Partie starten",()=>send("start",{level:draftLevel,rounds:draftRounds,target:draftTarget}),"primary");
     start.disabled=!room.players.length;
     players.append(start);
   } else main.append(p("Die erste Person oder das Spielfeld startet die Partie."));
   players.append(isScreen()?btn("Raum schließen",()=>send("close"),"quiet"):btn("Verlassen",()=>send("leave"),"quiet"));
   show(el("section","hero",main,players));
 }
-function heading() { return tag("Runde "+room.round+" / "+room.rounds+" · "+levels[room.level].name); }
+function progress() {
+  return "Runde "+room.round+(room.rounds?" / "+room.rounds:" · Ziel "+room.target+" P.");
+}
+function heading() { return tag(progress()+" · "+levels[room.level].name); }
 function selection() {
   const tiles=el("div","tiles");
   for(const kind of room.choices) {
@@ -261,71 +275,58 @@ function selection() {
     b.disabled=!!owner || !!me().pick;
     tiles.append(b);
   }
-  show(el("section","draft",heading(),title(me().pick?parts[me().pick].name+" gehört dir!":"Schnapp dir ein Teil"),
+  show(el("section","draft",row(heading(),full()),title(me().pick?parts[me().pick].name+" gehört dir!":"Schnapp dir ein Teil"),
     p(me().pick?"Gleich geht’s ans Bauen.":"Wer zuerst tippt, bekommt das Teil."),tiles));
+}
+function guardControls(reset) {
+  const events=new AbortController();
+  const options={signal:events.signal};
+  for(const name of ["pagehide","blur","orientationchange","pointercancel"])
+    window.addEventListener(name,reset,options);
+  document.addEventListener("visibilitychange",reset,options);
+  window.screen.orientation?.addEventListener("change",reset,options);
+  return ()=>events.abort();
+}
+for(const name of ["contextmenu","selectstart","dragstart"]) {
+  app.addEventListener(name,e=>{
+    if(e.target.closest(".driver,.builder,.draft")) e.preventDefault();
+  });
 }
 function build() {
   const c=board(),kind=me().pick,part=parts[kind];
   if(me().ready) {
     paint(c,room);
-    show(stack(heading(),title("Bereit zum Start"),c,p("Behalte das Spielfeld im Blick.")));
+    show(stack(heading(),full(),title("Bereit zum Start"),c,p("Behalte das Spielfeld im Blick.")));
     return;
   }
   const erasing=kind==="erase";
-  const canGlue=glueable(kind) && anchors(room).length>0;
-  let frame, candidate, targets, demo;
+  const canGlue=kind!=="gum" && glueable(kind) && anchors(room,kind).length>0;
+  let candidate, targets, timer;
   const hint=el("small");
-  const glue=btn("Kleber",()=>{
-    cursor.glue=!cursor.glue;
-    update();
+  const publish=()=>peers.get(identity.id)?.send({
+    stage:room.stage,x:candidate.x,y:candidate.y,r:candidate.r,valid:!place.disabled,
   });
-  const preview=btn("Testlauf",()=>{
-    if(demo) { update(); return; }
-    demo={...room,blocks:[...room.blocks,candidate]};
-    preview.textContent="Zurück zum Bau";
-    // Advance the same fixed-step field as the display. Keep spent projectiles
-    // between frames so that shots cannot reappear behind a wall in the preview.
-    const state=race({...demo,players:[]});
-    const empty=new Map();
-    let last=performance.now(), elapsed=0;
-    function animate(now) {
-      elapsed+=Math.min(0.1,(now-last)/1000);
-      last=now;
-      while(elapsed>=STEP) { tick(state,empty); elapsed-=STEP; }
-      paint(c,demo,{state});
-      frame=requestAnimationFrame(animate);
-    }
-    frame=requestAnimationFrame(animate);
-  },"quiet");
   const place=btn("Setzen",()=>{
     const {x,y,r,parent}=candidate;
     send("place",{x,y,r,parent,targets:targets && [...targets]});
   },"primary");
   function update() {
-    cancelAnimationFrame(frame);
-    demo=null;
-    preview.textContent="Testlauf";
     const raw=shape(kind,cursor.x,cursor.y,cursor.r);
-    const glued=cursor.glue && snap(room,raw);
+    const near=(canGlue || kind==="gum") && snap(room,raw);
+    const glued=near && Math.hypot(near.x-raw.x,near.y-raw.y)<=1 ? near:null;
     candidate=glued || raw;
-    if(glued) Object.assign(cursor,{x:glued.x,y:glued.y});
-    const valid=(!cursor.glue || !!glued) && allowed(room,candidate);
+    const valid=allowed(room,candidate);
     targets=erasing?removal(room,candidate):null;
     const scene=glued?{...room,blocks:[...room.blocks,candidate]}:room;
     paint(c,scene,{grid:true,ghost:glued?null:candidate,valid,selected:targets});
-    glue.setAttribute("aria-pressed",!!cursor.glue);
-    glue.textContent=cursor.glue?"Kleber ✓":"Kleber";
-    glue.disabled=!canGlue && !cursor.glue;
-    preview.disabled=place.disabled=!valid;
+    place.disabled=!valid;
     place.textContent=erasing?(valid?"Entfernen ("+targets.size+")":"Teil wählen"):
-      valid?(glued?"Ankleben":"Setzen"):"Kein Platz";
-    if(erasing) hint.textContent="Tippe auf das Teil. Alles rot Markierte wird mit entfernt.";
-    else if(glued) {
-      const base=room.blocks.find(b=>blockId(b)===glued.parent);
-      hint.textContent="Klebt an "+parts[base.kind].name+". Tippe an eine andere Kante oder drehe das Teil.";
-    } else if(cursor.glue) hint.textContent="Keine freie Klebestelle. Drehe das Teil oder schalte den Kleber aus.";
-    else if(canGlue) hint.textContent="Mit Kleber rastet dein Teil an der nächsten freien Kante ein.";
-    else hint.textContent=glueable(kind)?"Kleber wird verfügbar, sobald eine Fähre, ein Aufzug oder eine Drohne steht.":"Gestrichelt siehst du den Fahrweg.";
+      valid?(glued?.parent?"Ankleben":"Setzen"):"Kein Platz";
+    if(erasing) hint.textContent="Alles rot Markierte wird mit entfernt.";
+    else if(glued?.parent) hint.textContent="Haftet an "+parts[room.blocks.find(b=>blockId(b)===glued.parent).kind].name+".";
+    else if(kind==="gum") hint.textContent="Kleber direkt an Gelände oder Plattform setzen. Ohne Anbau bremst er.";
+    else hint.textContent=part.hint+(canGlue?" · Direkt neben Kleber platzieren zum Befestigen.":"");
+    if(!timer) timer=setTimeout(()=>{timer=null;publish();},85);
   }
   function move(x,y) {
     const size=shape(kind,0,0,cursor.r);
@@ -344,9 +345,11 @@ function build() {
   function releasePad() { clearTimeout(repeat); }
   for(const [s,x,y] of [["↑",0,-1],["←",-1,0],["→",1,0],["↓",0,1]]) {
     const step=()=>move(cursor.x+x,cursor.y+y);
-    const key=btn(s,e=>{if(!e.detail) step();});
+    const key=btn(s,null);
+    key.onkeydown=e=>{ if(e.key==="Enter" || e.key===" ") {e.preventDefault();step();} };
     key.onpointerdown=e=>{
       if(!e.isPrimary || e.button!==0) return;
+      e.preventDefault();
       key.setPointerCapture(e.pointerId);
       releasePad();
       step();
@@ -364,16 +367,16 @@ function build() {
     cursor.r=(cursor.r+(kind==="belt"?2:1))%4;
     move(cursor.x,cursor.y);
   }));
-  if(glueable(kind)) tools.append(glue);
-  if(!erasing) tools.append(preview);
+  tools.append(full());
   const bar=el("div","build-bar",icon(kind),el("strong","",part.name),heading(),
     btn("Auslassen",()=>send("pass"),"quiet"));
   show(el("section","builder",bar,pad,c,el("div","actions",tools,place),hint));
-  addEventListener("blur",releasePad);
+  const heartbeat=setInterval(publish,2000);
+  const unguard=guardControls(releasePad);
   stopView=()=>{
-    cancelAnimationFrame(frame);
+    clearInterval(heartbeat);clearTimeout(timer);
     releasePad();
-    removeEventListener("blur",releasePad);
+    unguard();
   };
   update();
 }
@@ -407,6 +410,11 @@ function controller() {
       update();
     };
     b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>release(e.pointerId);
+    b.onpointermove=e=>{
+      const r=b.getBoundingClientRect();
+      if(!e.buttons || e.clientX<r.left-10 || e.clientX>r.right+10 ||
+        e.clientY<r.top-10 || e.clientY>r.bottom+10) release(e.pointerId);
+    };
     b.oncontextmenu=e=>e.preventDefault();
     pad.append(b);
   }
@@ -418,18 +426,16 @@ function controller() {
     if(e.type==="keyup") release(e.code);
     else {pointers.set(e.code,names[e.code]); update();}
   }
-  show(el("section","driver",row(heading(),status),person(me()),pad,p("Tippe auf Sprint, um ihn ein- oder auszuschalten. Für einen Wandsprung an der Wand erneut springen.")));
+  show(el("section","driver",row(heading(),status,full()),person(me()),pad,p("Tippe auf Sprint, um ihn ein- oder auszuschalten. Für einen Wandsprung an der Wand erneut springen.")));
   addEventListener("keydown",keyboard);
   addEventListener("keyup",keyboard);
-  addEventListener("blur",clear);
-  document.addEventListener("visibilitychange",clear);
+  const unguard=guardControls(clear);
   const timer=setInterval(()=>{if(pointers.size) peer.send(keys);},500);
   stopView=()=>{
     clearInterval(timer);
     removeEventListener("keydown",keyboard);
     removeEventListener("keyup",keyboard);
-    removeEventListener("blur",clear);
-    document.removeEventListener("visibilitychange",clear);
+    unguard();
     clear();
   };
 }
@@ -440,7 +446,7 @@ function reset() {
 function screen(fresh) {
   const running=room.phase==="race", picking=room.phase==="pick";
   const c=board(), clock=el("strong"), bar=row(), label=running?"Rennen":picking?"Teil wählen":"Parcours bauen";
-  const header=row(el("span","","Runde "+room.round+"/"+room.rounds+" · "+label),clock,full(),btn("Abbruch",reset,"quiet"));
+  const header=row(el("span","",progress()+" · "+label),clock,full(),btn("Abbruch",reset,"quiet"));
   show(header,c,bar);
   document.body.className="live"; app.className="screen";
   const state=running?race(room):null;
@@ -481,7 +487,33 @@ function screen(fresh) {
     nextTry=performance.now()+2500;
     await (running?send("finish",{results:results(state)}):send("timeout"));
   }
+  let lastGhosts="";
+  function paintCursors() {
+    const key=JSON.stringify([...inputs]);
+    if(key===lastGhosts) return;
+    lastGhosts=key;
+    paint(c,room,{grid:true});
+    const ctx=c.getContext("2d");
+    for(const player of room.players) {
+      const cursor=inputs.get(player.id);
+      if(!cursor || player.ready) continue;
+      const b=shape(player.pick,cursor.x,cursor.y,cursor.r);
+      ctx.save();
+      ctx.globalAlpha=.72;
+      tile(ctx,b);
+      ctx.globalAlpha=1;
+      outline(ctx,b,cursor.valid?player.color:"#ff2647");
+      const x=b.x*40,y=Math.max(0,b.y*40-30);
+      ctx.fillStyle=player.color;
+      ctx.fillRect(x,y,148,28);
+      ctx.fillStyle="#10192e"; ctx.textAlign="left"; ctx.textBaseline="middle";
+      ctx.font="bold 17px system-ui";
+      ctx.fillText(player.name,x+6,y+14,136);
+      ctx.restore();
+    }
+  }
   function animate(now) {
+    if(!running && !picking) paintCursors();
     if(stopped) return;
     frame=requestAnimationFrame(animate);
     if(now<deadline) {
@@ -525,7 +557,7 @@ function summary() {
   const wins=sorted.filter(p=>p.score===sorted[0].score);
   const list=stack(heading(),title(final?"Gewonnen · "+wins.map(p=>p.name).join(" & "):"Zwischenstand"));
   if(room.players.length>1 && sorted.every(p=>p.result.time!==null))
-    list.append(p("Alle im Ziel! Diesmal gibt es nur Sternpunkte."));
+    list.append(p("Zu einfach! Alle im Ziel, keine Punkte. Baut die Strecke schwieriger."));
   for(const player of sorted) {
     const r=player.result;
     list.append(person(player,el("small","",r.time===null?"Aus":r.time.toFixed(2)+" s",
@@ -537,6 +569,7 @@ function summary() {
     if(!final) list.append(btn("Nächste Runde",()=>send("next"),"primary"));
     list.append(btn("Zur Lobby",final?()=>send("reset"):reset,final?"primary":"quiet"));
   } else list.append(p("Warte auf die nächste Runde."));
+  if(!isScreen()) list.append(full());
   show(list);
 }
 addEventListener("offline",()=>notice("Offline. Verbindung wird wiederhergestellt."));

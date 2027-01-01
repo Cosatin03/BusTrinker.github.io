@@ -1,4 +1,4 @@
-import {levels,parts,direction,overlap,pieces,drive,WIDTH,HEIGHT,LIMIT,STEP} from "./core.js";
+import {levels,parts,blockId,direction,overlap,pieces,drive,WIDTH,HEIGHT,LIMIT,STEP} from "./core.js";
 
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 function moving(b,t) {
@@ -45,12 +45,14 @@ function reach(p,solids,range,width) {
 
 export function field(room,t,spent=new Map(),rest=false) {
   const solids=[...levels[room.level].terrain], effects=[], objects=[], rays=[];
+  const used=new Set(room.blocks.map(b=>b.parent).filter(Boolean));
   for(const [index,b] of room.blocks.entries()) {
     if(t>=(spent.get(index)??Infinity)) continue;
     const pos=rest?b:moving(b,t), prev=rest?b:moving(b,t-STEP);
     const p={...pos,index,dx:pos.x-prev.x,dy:pos.y-prev.y};
     objects.push(p);
     if(parts[b.kind].solid) {
+      p.bonded=b.kind==="gum" && used.has(blockId(b));
       p.off=b.kind==="blink" && t%3>1.9;
       p.cracking=spent.has(index);
       if(!p.off) solids.push(p);
@@ -147,7 +149,17 @@ function move(p,input,state) {
       case "shield": case "wing": p[e.kind]=true; state.spent.set(e.index,t); break;
       case "slow": dt=STEP*0.42; break;
       case "fan": p.vx+=dx*110*STEP; p.vy+=dy*92*STEP; break;
-      case "pull": p.vx-=x*32*STEP; p.vy-=y*28*STEP; break;
+      case "pull": {
+        if(t<p.immune) break;
+        const distance=Math.hypot(x,y);
+        if(distance<0.92) {
+          if(p.shield) { p.shield=false; p.immune=t+1.5; break; }
+          p.done=true; p.killer=e.owner; return;
+        }
+        const force=Math.max(0,4-distance)*56*STEP/distance;
+        p.vx-=x*force; p.vy-=y*force;
+        break;
+      }
       case "dash": p.vx=dx*17; p.vy=dy*17; p.dash=t+0.25; break;
       case "ball": p.vx=Math.sign(x)*11; p.vy=y<=0?-18:12; p.lock=t+0.15; break;
       case "gate":
@@ -176,7 +188,7 @@ function move(p,input,state) {
     if(!overlap(p,b)) continue;
     if(p.vy>=0 && feet<=b.y-(b.dy||0)+0.04) {
       p.y=b.y-p.h;
-      p.surface=b.kind;
+      p.surface=b.bonded?"step":b.kind;
       p.ride=b.index??null;
       p.vy=b.kind==="spring"?-22:0;
       p.ground=b.kind!=="spring";

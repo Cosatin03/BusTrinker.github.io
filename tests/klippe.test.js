@@ -63,7 +63,7 @@ test("all 30 pieces, endpoints, clearances, rotation and removing placed pieces"
   assert.equal(Object.keys(parts).length,30);
   for(const k of Object.keys(parts)) {
     const p=shape(k,14,6);
-    assert.equal(allowed(r,p),k!=="erase",k);
+    assert.equal(allowed(r,p),k!=="erase" && k!=="gum",k);
     assert.equal(allowed(r,shape(k,0,6)),false);
     assert.equal(allowed(r,shape(k,27,6)),false);
     const f=field({...r,blocks:[p]},2);
@@ -88,7 +88,7 @@ test("scores, previous builds, tied easy rounds, final and replay",()=>{
     const scores={results:[{id:"A",time:5,stars:1,killer:null},{id:"B",time:i===1?null:7,stars:0,killer:i===1?"A":null}]};
     assert.throws(()=>act(room,"A","finish",scores));
     room=act(room,"tv","finish",scores);
-    assert.equal(room.players[0].score,7+2*(i-1));
+    assert.equal(room.players[0].score,7);
     assert.throws(()=>act(room,"tv","finish",scores));
     if(i<3) room=act(room,"A","next");
   }
@@ -170,7 +170,7 @@ test("fallback input is isolated by room and delivered once despite repeated sna
 test("glue chains keep offsets, ownership and swept space on every drive",()=>{
   for(const kind of ["raft","lift","drone"]) {
     const base=shape(kind,13,6);
-    const step=attach(shape("step",13,5),base);
+    const step=attach(shape("gum",13,5),base);
     const spike={...attach(shape("spike",13,4),step),owner:"B"};
     const r={...setup(),blocks:[base]};
     assert.ok(allowed(r,step));
@@ -193,14 +193,14 @@ test("glue chains keep offsets, ownership and swept space on every drive",()=>{
 
 test("adhesive rejects changed or missing parents, conflicts and out-of-bounds paths",()=>{
   let r=act(setup(),"tv","timeout");
-  r.players[0].pick="raft"; r.players[1].pick="spike";
+  r.players[0].pick="raft"; r.players[1].pick="gum";
   r=act(r,"A","place",{x:8,y:5,r:0});
-  const base=r.blocks[0], candidate=snap(r,shape("spike",8,4));
+  const base=r.blocks[0], candidate=snap(r,shape("gum",8,6));
   assert.equal(candidate.parent,blockId(base));
   assert.ok(!allowed(r,attach(shape("spike",7,4),base)));
   assert.ok(!allowed(r,attach(shape("step",11,4),base)));
   assert.throws(()=>act({...r,blocks:[]},"B","place",candidate));
-  assert.throws(()=>act({...r,blocks:[base,shape("step",10,4)]},"B","place",candidate));
+  assert.throws(()=>act({...r,blocks:[base,shape("step",10,6)]},"B","place",candidate));
   r=act(r,"B","place",candidate);
   assert.equal(r.blocks[1].owner,"B");
   assert.equal(r.blocks[1].motor,"raft");
@@ -257,11 +257,33 @@ test("riders on attached solids are carried by the drive",()=>{
 });
 
 test("a projectile stopped by a wall stays spent until the next shot",()=>{
-  const state=race({...setup(),blocks:[shape("gun",10,5),shape("step",13,5)]});
+  const state=race({...setup(),blocks:[shape("gun",10,7),shape("step",13,7)]});
   const empty=new Map();
   for(let i=0;i<120;i++) tick(state,empty);
   assert.equal(state.field.rays.length,0);
   for(let i=0;i<70;i++) tick(state,empty);
   assert.equal(state.field.rays.length,1);
   assert.ok(state.field.rays[0].x<13);
+});
+
+test("target mode continues after an easy round and finishes at the points threshold",()=>{
+  let r=act(act(setup(),"tv","reset"),"tv","start",{level:0,rounds:0,target:5});
+  for(const time of [4,null]) {
+    assert.ok(r.choices.includes("gum"));
+    r=act(act(r,"tv","timeout"),"tv","timeout");
+    r=act(r,"tv","finish",{results:[{id:"A",time:3,stars:1},{id:"B",time,stars:0}]});
+    if(time) {
+      assert.equal(r.players[0].score,0);
+      r=act(r,"tv","next");
+    }
+  }
+  assert.equal(r.phase,"final");
+});
+test("black hole core kills and credits its owner, glue works on terrain",()=>{
+  const r=setup();
+  assert.ok(allowed(r,shape("gum",10,11)));
+  const state=race({...r,blocks:[{...shape("pull",15,7),owner:"B"}]});
+  Object.assign(state.runners[0],{x:15,y:7});
+  tick(state,new Map());
+  assert.equal(state.runners[0].killer,"B");
 });

@@ -2,11 +2,11 @@
 export const WIDTH = 32, HEIGHT = 18, STEP = 1 / 120, LIMIT = 40;
 export const colors = ["#ff805e", "#51e2cd", "#ffda57", "#c5a1ff", "#91e375", "#ff92c7"];
 export const levels = [
-  ["Morgenrot", "#f79a79", "#ffe4ab", "#ac5361", [[0,13,6,5],[10,12,4,2],[18,10,4,2],[26,9,6,9]]],
-  ["Mondhafen", "#433b83", "#ed91bc", "#483370", [[0,9,6,9],[9,12,5,6],[17,14,5,4],[24,11,2,7],[26,8,6,10]]],
-  ["Minzgipfel", "#48bdb2", "#fcf4b9", "#207178", [[0,15,6,3],[9,12,3,2],[15,9,3,2],[21,6,2,2],[26,4,6,14]]],
-  ["Honighöhle", "#cb6553", "#ffcd76", "#943d48", [[0,8,6,10],[10,10,4,1],[9,0,4,3],[16,12,6,6],[17,0,3,5],[24,10,2,2],[26,12,6,6]]],
-  ["Polarlicht", "#213872", "#78ebcf", "#283c71", [[0,12,6,6],[10,9,3,2],[16,12,5,1],[23,9,2,1],[26,6,6,12]]],
+  ["Sonnenhof", "#62bfe6", "#fff3b6", "#907340", [[0,13,6,5],[10,12,4,6],[18,10,4,8],[8,4,3,1],[18,3,3,1],[22,3,3,1],[26,9,6,9]]],
+  ["Containerhafen", "#433b83", "#ed91bc", "#483370", [[0,9,6,9],[9,12,5,6],[17,14,5,4],[24,11,2,7],[10,5,3,2],[16,5,3,2],[23,4,3,1],[26,8,6,10]]],
+  ["Steilklippen", "#48bdb2", "#fcf4b9", "#207178", [[0,15,6,3],[9,12,3,6],[15,9,3,9],[21,6,2,12],[6,15,2,1],[12,11,1,1],[18,8,1,1],[26,4,6,14]]],
+  ["Kupfermine", "#cb6553", "#ffcd76", "#943d48", [[0,8,6,10],[10,10,4,1],[9,0,4,3],[16,12,6,6],[17,0,3,5],[24,10,2,2],[12,15,3,1],[21,15,4,1],[26,12,6,6]]],
+  ["Wolkenstadt", "#213872", "#78ebcf", "#283c71", [[0,12,6,6],[10,9,3,9],[16,12,5,1],[23,9,2,9],[8,14,2,1],[14,3,3,1],[19,4,3,1],[26,6,6,12]]],
 ].map(([name, sky, light, rock, cells]) => ({
   name, sky, light, rock, start: cells[0][1], goal: cells.at(-1)[1],
   terrain: cells.map(([x,y,w,h]) => ({x,y,w,h,kind:"land"})),
@@ -18,7 +18,7 @@ export const parts = Object.fromEntries([
   ["box","Kiste",2,2,"Ein fester Block"],
   ["step","Tritt",1,1,"Ein kleiner Vorsprung"],
   ["ice","Eis",3,1,"Bremst kaum"],
-  ["gum","Kaugummi",2,1,"Bremst Läufer stark"],
+  ["gum","Kleber",2,1,"Auf Untergrund setzen. Bremst, bis etwas daran klebt"],
   ["belt","Förderband",3,1,"Schiebt nach rechts oder links",true],
   ["spring","Sprungfeder",2,1,"Katapultiert nach oben"],
   ["crack","Bröselsteg",3,1,"Zerbricht beim Betreten"],
@@ -35,7 +35,7 @@ export const parts = Object.fromEntries([
   ["rain","Hagel",1,1,"Lässt Eiskugeln fallen"],
   ["drone","Drohne",1,1,"Patrouilliert horizontal"],
   ["fan","Gebläse",1,1,"Bläst über vier Felder",true],
-  ["pull","Wirbel",1,1,"Zieht alle in der Nähe an"],
+  ["pull","Schwarzes Loch",1,1,"Saugt dich ein. Der Kern ist tödlich"],
   ["dash","Turbo",1,1,"Gibt einen kurzen Schub",true],
   ["wing","Flügel",1,1,"Erlaubt einen Luftsprung"],
   ["shield","Schutz",1,1,"Fängt einen Fallentreffer ab"],
@@ -58,9 +58,10 @@ export function shape(kind,x,y,r=0) {
 export const blockId = b => b.uid ?? [b.kind,b.x,b.y].join("/");
 export const drive = b => b.motor || (["raft","lift","drone"].includes(b.kind) ? b.kind : null);
 export const glueable = kind => !["erase","lift","raft","drone"].includes(kind);
-export function anchors(room) {
-  return room.blocks.filter(b=>drive(b) && (!b.parent ||
-    (parts[b.kind].solid && !["blink","crack","cloud"].includes(b.kind))));
+export function anchors(room,kind) {
+  return room.blocks.filter(b=>kind==="gum"
+    ? b.kind!=="gum" && (drive(b) || parts[b.kind].solid)
+    : b.kind==="gum");
 }
 export function attach(p,base) {
   return {...p,parent:blockId(base),root:base.root??blockId(base),motor:drive(base)};
@@ -99,11 +100,12 @@ export function allowed(room,p) {
   if (![p.x,p.y,p.r].every(Number.isInteger) || p.r<0 || p.r>3 ||
       (!parts[p.kind].rotate && p.r) || (p.kind==="belt" && p.r%2)) return false;
   if(p.parent) {
-    const base=anchors(room).find(b=>blockId(b)===p.parent);
+    const base=anchors(room,p.kind).find(b=>blockId(b)===p.parent);
     if(!base || !glueable(p.kind) || !touches(p,base) || drive(base)!==p.motor ||
         p.root!==(base.root??blockId(base))) return false;
   }
   if(p.kind==="erase") return removal(room,p).size>0;
+  if(p.kind==="gum" && !p.parent && !levels[room.level].terrain.some(b=>touches(p,b))) return false;
   const path=footprint(p);
   if(path.some(b=>b.x<6 || b.x+b.w>26 || b.y<0 || b.y+b.h>HEIGHT ||
       levels[room.level].terrain.some(o=>overlap(b,o)))) return false;
@@ -116,7 +118,16 @@ export function allowed(room,p) {
 // Snap to the closest free edge. A turn or tap can select another joint.
 export function snap(room,p) {
   let nearest=null, distance=Infinity;
-  for(const base of anchors(room)) {
+  if(p.kind==="gum") {
+    for(const b of levels[room.level].terrain) {
+      for(let x=b.x-p.w+1;x<b.x+b.w;x++) {
+        const candidate={...p,x,y:b.y-p.h};
+        const d=(x-p.x)**2+(candidate.y-p.y)**2;
+        if(d<distance && allowed(room,candidate)) {nearest=candidate; distance=d;}
+      }
+    }
+  }
+  for(const base of anchors(room,p.kind)) {
     function tryAt(x,y) {
       const d=(p.x-x)**2+(p.y-y)**2;
       if(d>=distance) return;
@@ -141,7 +152,7 @@ function check(ok,msg="Aktion nicht mehr möglich.") {
 }
 export function lobby(id) {
   return {schemaVersion:VERSION, hostId:id, revision:0, stage:0, phase:"lobby",
-    players:[], blocks:[], choices:[], level:0, rounds:5, round:0, createdAt:Date.now()};
+    players:[], blocks:[], choices:[], level:0, rounds:0, target:10, round:0, createdAt:Date.now()};
 }
 function phase(room,name) {
   room.phase=name;
@@ -157,6 +168,7 @@ function draft(room,random) {
   if(!room.blocks.some(drive) && !picks.some(k=>drive({kind:k}))) {
     picks.push(draw(["raft","lift","drone"]));
   }
+  if(!picks.includes("gum")) picks.push("gum");
   while(picks.length<Math.max(6,room.players.length+2)) picks.push(draw(pool.filter(k=>!picks.includes(k))));
   room.choices=picks;
   for (const p of room.players) Object.assign(p,{pick:null,ready:false,result:null});
@@ -204,7 +216,9 @@ export function transition(old,id,a,random=Math.random) {
       break;
     case "start":
       check(admin && room.phase==="lobby" && ps.length>0);
-      check(Number.isInteger(a.level) && levels[a.level] && [3,5,8,10].includes(a.rounds));
+      check(Number.isInteger(a.level) && levels[a.level] && [0,3,5,8,10].includes(a.rounds));
+      check(a.rounds || [5,10,15,20].includes(a.target));
+      room.target=a.rounds?0:a.target;
       room.level=a.level; room.rounds=a.rounds;
       draft(room,random);
       break;
@@ -223,7 +237,7 @@ export function transition(old,id,a,random=Math.random) {
       if (a.type==="place") {
         let p=shape(me.pick,a.x,a.y,a.r);
         if(a.parent!=null) {
-          const base=anchors(room).find(b=>blockId(b)===a.parent);
+          const base=anchors(room,p.kind).find(b=>blockId(b)===a.parent);
           check(base,"Die Klebestelle ist nicht mehr da.");
           p=attach(p,base);
         }
@@ -253,12 +267,12 @@ export function transition(old,id,a,random=Math.random) {
         const traps=a.results.filter(o=>o.id!==p.id && o.killer===p.id).length;
         const goal=r.time===null || easy ? 0 : 3;
         const first=goal && ps.length>1 && r===winners[0] ? 1:0;
-        const bonus=r.time===null?0:r.stars*2;
+        const bonus=easy || r.time===null?0:r.stars*2;
         const gain=goal+first+bonus+traps;
         p.result={time:r.time,goal,first,bonus,traps,gain};
         p.score+=gain;
       }
-      phase(room,room.round===room.rounds?"final":"result");
+      phase(room,(room.rounds?room.round===room.rounds:ps.some(p=>p.score>=room.target))?"final":"result");
       break;
     }
     default: throw new Error("Unbekannte Aktion.");

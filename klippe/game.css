@@ -170,3 +170,14 @@ output:not(:empty) { position:fixed; bottom:16px; left:50%; transform:translateX
   .draft .tiles canvas { height:min(12dvh,56px) }
   .draft .tiles small { font-size:clamp(10px,1.5vw,15px) }
 }
+:is(.builder,.driver,.draft), :is(.builder,.driver,.draft) * {
+  -webkit-user-select:none; user-select:none;
+  -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent;
+  -webkit-user-drag:none;
+}
+:is(.builder,.driver) button { touch-action:none }
+.draft .row button,.driver .row button { flex:none; margin-left:auto }
+@media(orientation:landscape) {
+  .draft .row button,.driver .row button { padding:5px 10px }
+  .draft .row { flex-wrap:nowrap }
+}

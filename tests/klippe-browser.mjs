@@ -140,7 +140,7 @@ try {
   const loser=current().players.find(p=>!p.pick).name==="Ada"?a:b;
   await loser.locator(".tiles button.claimed").waitFor();
   const winner=loser===a?b:a;
-  await loser.locator(".tiles button").filter({hasText:"Stacheln"}).tap();
+  await loser.locator(".tiles button").filter({hasText:"Kleber"}).tap();
   await b.locator(".pad").waitFor();
   await b.reload();
   await b.locator(".pad").waitFor();
@@ -159,12 +159,11 @@ try {
   await winner.locator(".pad button").last().tap();
   await winner.getByText("Setzen",{exact:true}).tap();
   await winner.getByText("Bereit zum Start").waitFor();
-  await loser.getByText("Kleber",{exact:true}).tap();
-  await loser.getByText("Testlauf",{exact:true}).tap();
-  await loser.getByText("Zurück zum Bau").waitFor();
+  await loser.getByText("Haftet an Fähre.",{exact:true}).waitFor();
+  assert.equal(await loser.getByText("Testlauf").count(),0);
+  await loser.getByText("Vollbild",{exact:true}).waitFor();
   await fit(loser);
   await loser.screenshot({path:resolve(results,"klippe-glue.png"),fullPage:true});
-  await loser.getByText("Zurück zum Bau").tap();
   await loser.getByText("Ankleben",{exact:true}).tap();
   await a.locator(".controls").waitFor();
   await b.locator(".controls").waitFor();
@@ -172,6 +171,14 @@ try {
   await b.getByText("Über Firebase").waitFor();
   await fit(a);
   await screen.screenshot({path:resolve(results,"klippe-race.png")});
+  const left=a.locator(".controls button").first();
+  assert.equal(await left.evaluate(b=>getComputedStyle(b).userSelect),"none");
+  await left.hover();
+  await a.mouse.down();
+  await a.locator(".controls .down").waitFor();
+  await a.evaluate(()=>window.dispatchEvent(new Event("orientationchange")));
+  assert.equal(await a.locator(".controls .down").count(),0);
+  await a.mouse.up();
   await Promise.all(phones.map(async phone=>{
     const box=await phone.locator(".controls button").nth(1).boundingBox();
     await phone.mouse.move(box.x+20,box.y+20);
@@ -187,9 +194,9 @@ try {
   const [raft,spikes]=current().blocks;
   assert.equal(raft.y,9);
   assert.equal(spikes.parent,raft.uid);
-  assert.equal(spikes.kind,"spike");
+  assert.equal(spikes.kind,"gum");
   assert.deepEqual(errors,[]);
-  console.log("PASS catalog, display + 2 controllers, drawing, simultaneous picks, glued spikes on raft, reload, WebRTC and Firestore input, scoring");
+  console.log("PASS catalog, display + 2 controllers, drawing, simultaneous picks, adhesive on raft, reload, WebRTC and Firestore input, scoring");
 } finally {
   await browser?.close();
   server.close();

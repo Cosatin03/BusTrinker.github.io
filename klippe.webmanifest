@@ -1,0 +1,10 @@
+{
+  "name":"Kritzelklippe · BusTrinker",
+  "short_name":"Kritzelklippe",
+  "start_url":"./kritzelklippe.html",
+  "scope":"./",
+  "display":"standalone",
+  "background_color":"#10192e",
+  "theme_color":"#17243a",
+  "icons":[{"src":"Icon.jpeg","type":"image/jpeg","sizes":"any"}]
+}

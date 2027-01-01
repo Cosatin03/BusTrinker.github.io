@@ -287,3 +287,31 @@ test("black hole core kills and credits its owner, glue works on terrain",()=>{
   tick(state,new Map());
   assert.equal(state.runners[0].killer,"B");
 });
+
+test("only the screen can choose the match settings and start",()=>{
+  const r=transition(lobby("tv"),"A",join("A"));
+  assert.throws(()=>act(r,"A","start",start));
+  assert.equal(act(r,"tv","start",start).phase,"pick");
+});
+
+test("shots coexist beyond a firing interval and leave through the screen edge",()=>{
+  for(const [kind,x,y,r,t] of [["gun",7,1,0,3.5],["gun",24,1,2,3.5],["rain",7,0,0,2.2]]) {
+    const room={...setup(),blocks:[shape(kind,x,y,r)]};
+    const state=race(room);
+    while(state.t<t) tick(state,new Map());
+    assert.ok(state.field.rays.some(b=>b.shotId==="shot:0:0"));
+    assert.ok(state.field.rays.length>=2);
+    while(state.t<t+1) tick(state,new Map());
+    assert.ok(!state.field.rays.some(b=>b.shotId==="shot:0:0"));
+  }
+});
+
+test("a shield consumes the projectile before it hits a second runner",()=>{
+  const state=race({...setup(),blocks:[shape("gun",10,7)]});
+  for(const p of state.runners) Object.assign(p,{x:11,y:7});
+  state.runners[0].shield=true;
+  tick(state,new Map());
+  assert.equal(state.runners[0].shield,false);
+  assert.equal(state.runners[1].done,false);
+  assert.equal(state.field.rays.length,0);
+});

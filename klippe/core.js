@@ -215,7 +215,7 @@ export function transition(old,id,a,random=Math.random) {
       phase(room,"lobby");
       break;
     case "start":
-      check(admin && room.phase==="lobby" && ps.length>0);
+      check(display && room.phase==="lobby" && ps.length>0);
       check(Number.isInteger(a.level) && levels[a.level] && [0,3,5,8,10].includes(a.rounds));
       check(a.rounds || [5,10,15,20].includes(a.target));
       room.target=a.rounds?0:a.target;

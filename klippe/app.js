@@ -50,7 +50,7 @@ function show(...nodes) {
   stopView(); stopView=()=>{};
   app.replaceChildren(...nodes);
   app.className="";
-  document.body.className="";
+  document.body.className=""; syncZoom();
 }
 function home() {
   const c=board(); cover(c);
@@ -218,13 +218,46 @@ function select(label,values,value,change) {
   s.onchange=()=>change(Number(s.value));
   return el("label","",label,s);
 }
+const installed=()=>navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+const fullscreen=()=>document.fullscreenElement || document.webkitFullscreenElement;
+function refreshFullscreen() {
+  for(const button of document.querySelectorAll(".fullscreen")) {
+    button.textContent=fullscreen()?"Verkleinern":"Vollbild";
+  }
+}
+for(const event of ["fullscreenchange","webkitfullscreenchange"])
+  document.addEventListener(event,refreshFullscreen);
 function full() {
-  return btn("Vollbild",async()=>{
+  const button=btn(fullscreen()?"Verkleinern":"Vollbild",async()=>{
+    const root=document.documentElement;
     try {
-      if(document.fullscreenElement) await document.exitFullscreen();
-      else await document.documentElement.requestFullscreen({navigationUI:"hide"});
-    } catch { notice("Falls Vollbild gesperrt ist, öffne die Seite über „Zum Home-Bildschirm“ im Browsermenü."); }
-  },"quiet");
+      if(fullscreen()) {
+        await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      } else if(root.requestFullscreen) {
+        try { await root.requestFullscreen({navigationUI:"hide"}); }
+        catch { await root.requestFullscreen(); }
+      } else if(root.webkitRequestFullscreen) {
+        root.webkitRequestFullscreen();
+      } else throw new Error();
+    } catch {
+      notice("Kein Browser-Vollbild verfügbar. Öffne vor dem Beitritt das Browsermenü → Zum Home-Bildschirm und starte Kritzelklippe über das Symbol.");
+    }
+  },"quiet fullscreen");
+  button.hidden=!!installed();
+  return button;
+}
+function syncZoom() {
+  const zoomed=(window.visualViewport?.scale??1)>1.01;
+  if(zoomed && !document.body.classList.contains("zoomed")) window.dispatchEvent(new Event("releasecontrols"));
+  document.body.classList.toggle("zoomed",zoomed);
+}
+window.visualViewport?.addEventListener("resize",syncZoom);
+syncZoom();
+
+function directionButton(key,label) {
+  const button=btn("",null,"direction "+key);
+  button.setAttribute("aria-label",label);
+  return button;
 }
 function waiting() {
   const players=panel(tag(room.players.length+" / 6 dabei"));
@@ -245,7 +278,7 @@ function waiting() {
   } else main.append(full(),p(me().name+", dein Handy ist der Controller."));
   const c=board();
   const preview=()=>paint(c,{...room,level:draftLevel});
-  if(admin()) {
+  if(isScreen()) {
     main.append(c);
     preview();
     const target=select("Punkteziel",[5,10,15,20].map(n=>[n,n]),draftTarget,n=>draftTarget=n);
@@ -258,7 +291,7 @@ function waiting() {
     const start=btn("Partie starten",()=>send("start",{level:draftLevel,rounds:draftRounds,target:draftTarget}),"primary");
     start.disabled=!room.players.length;
     players.append(start);
-  } else main.append(p("Die erste Person oder das Spielfeld startet die Partie."));
+  } else main.append(p("Strecke, Runden und Punkteziel werden am Hauptbildschirm eingestellt. Dort startet auch die Partie."));
   players.append(isScreen()?btn("Raum schließen",()=>send("close"),"quiet"):btn("Verlassen",()=>send("leave"),"quiet"));
   show(el("section","hero",main,players));
 }
@@ -281,7 +314,7 @@ function selection() {
 function guardControls(reset) {
   const events=new AbortController();
   const options={signal:events.signal};
-  for(const name of ["pagehide","blur","orientationchange","pointercancel"])
+  for(const name of ["releasecontrols","pagehide","blur","orientationchange","pointercancel"])
     window.addEventListener(name,reset,options);
   document.addEventListener("visibilitychange",reset,options);
   window.screen.orientation?.addEventListener("change",reset,options);
@@ -345,7 +378,7 @@ function build() {
   function releasePad() { clearTimeout(repeat); }
   for(const [s,x,y] of [["↑",0,-1],["←",-1,0],["→",1,0],["↓",0,1]]) {
     const step=()=>move(cursor.x+x,cursor.y+y);
-    const key=btn(s,null);
+    const key=directionButton({"↑":"up","←":"left","→":"right","↓":"down"}[s],s);
     key.onkeydown=e=>{ if(e.key==="Enter" || e.key===" ") {e.preventDefault();step();} };
     key.onpointerdown=e=>{
       if(!e.isPrimary || e.button!==0) return;
@@ -385,20 +418,21 @@ function controller() {
   const keys={left:false,right:false,jump:false,fast:false,jumpId:0,stage};
   const pad=el("div","controls"), status=el("small","",connection());
   status.id="connection";
+  const cross=el("div","pad"), actions=el("div","race-actions");
   const buttons={}, pointers=new Map();
   function update() {
     for(const name of Object.keys(buttons)) {
       const down=[...pointers.values()].includes(name);
       if(name==="jump" && down && !keys.jump) keys.jumpId++;
       keys[name]=down;
-      buttons[name].classList.toggle("down",down);
+      buttons[name].classList.toggle("held",down);
     }
     peer.send(keys);
   }
   function release(id) { if(pointers.delete(id)) update(); }
   function clear() { pointers.clear(); buttons.fast.setAttribute("aria-pressed","false"); update(); }
   for(const [key,label,cls] of [["left","←",""],["right","→",""],["fast","Sprint","mint"],["jump","Sprung","primary"]]) {
-    const b=buttons[key]=btn(label,null,cls);
+    const b=buttons[key]=cls?btn(label,null,cls):directionButton(key,label);
     b.onpointerdown=e=>{
       e.preventDefault();
       b.setPointerCapture(e.pointerId);
@@ -416,8 +450,20 @@ function controller() {
         e.clientY<r.top-10 || e.clientY>r.bottom+10) release(e.pointerId);
     };
     b.oncontextmenu=e=>e.preventDefault();
-    pad.append(b);
+    (cls?actions:cross).append(b);
   }
+  for(const [dir,action,label] of [["up","jump","Springen"],["down","fast","Sprint halten"]]) {
+    const b=directionButton(dir,label);
+    b.onpointerdown=e=>{
+      e.preventDefault();
+      b.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId,action);
+      update();
+    };
+    b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>release(e.pointerId);
+    cross.append(b);
+  }
+  pad.append(cross,actions);
   buttons.fast.setAttribute("aria-pressed","false");
   const names={ArrowLeft:"left",ArrowRight:"right",Space:"jump",ArrowUp:"jump",ShiftLeft:"fast"};
   function keyboard(e) {
@@ -426,7 +472,7 @@ function controller() {
     if(e.type==="keyup") release(e.code);
     else {pointers.set(e.code,names[e.code]); update();}
   }
-  show(el("section","driver",row(heading(),status,full()),person(me()),pad,p("Tippe auf Sprint, um ihn ein- oder auszuschalten. Für einen Wandsprung an der Wand erneut springen.")));
+  show(el("section","driver",row(heading(),status,full()),person(me()),pad,p("Oben springt, unten hältst du den Sprint. Die Sprinttaste schaltet ihn dauerhaft ein oder aus.")));
   addEventListener("keydown",keyboard);
   addEventListener("keyup",keyboard);
   const unguard=guardControls(clear);

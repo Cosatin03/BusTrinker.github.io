@@ -40,15 +40,16 @@ export function face(c,data,size) {
 }
 function runner(c,p,t,scale=1,offset=0) {
   c.save();
-  c.translate(p.x*40+15,p.y*40+50);
+  c.translate(p.x*40+15,p.y*40+(p.h??1.25)*40);
   c.scale(scale,scale);
-  const step=p.ground?Math.sin(17*t)*Math.min(5,Math.abs(p.vx)):5;
+  const step=p.crouched?0:p.ground?Math.sin(17*t)*Math.min(5,Math.abs(p.vx)):5;
   if(p.shield || p.immune>t) dot(c,0,-28,39,"#ffffffaa");
   for(const s of [-1,1]) {
     rect(c,s*8-6,-10-Math.max(s*step,0),13,10,ink,5);
     rect(c,s*17-6,-17+s*step,12,10,p.color,6,ink);
   }
-  rect(c,-13,-29,26,22,p.color,9,ink);
+  rect(c,-13,p.crouched?-16:-29,26,p.crouched?10:22,p.color,9,ink);
+  if(p.crouched) { c.translate(0,6); c.scale(.8,.68); }
   c.rotate(p.vx*0.012);
   rect(c,-22,-57,44,40,p.color,13,ink);
   rect(c,-17,-53,34,32,"#fff5d9",10);

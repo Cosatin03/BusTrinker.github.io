@@ -131,6 +131,9 @@ try {
   async function checkCross(phone) {
     const [up,left,right,down]=await Promise.all(["up","left","right","down"].map(dir=>
       phone.locator(".pad ."+dir).boundingBox()));
+    const pad=await phone.locator(".pad").boundingBox();
+    assert.ok(right.x>=pad.x+pad.width*.65 && left.x<pad.x+1);
+    assert.ok(Math.abs(up.x+up.width/2-pad.x-pad.width/2)<1);
     assert.ok(up.y<left.y && left.y<down.y && left.x<up.x && up.x<right.x);
     assert.ok(Math.abs(up.x-down.x)<1 && Math.abs(left.y-right.y)<1);
   }
@@ -186,6 +189,12 @@ try {
   await screen.screenshot({path:resolve(results,"klippe-race.png")});
   await checkCross(a);
   await checkCross(b);
+  const duck=a.getByRole("button",{name:"Ducken",exact:true});
+  await duck.hover();
+  await a.mouse.down();
+  await a.locator(".crouch.held").waitFor();
+  await a.mouse.up();
+  await a.locator(".crouch.held").waitFor({state:"hidden"});
   const left=a.locator(".controls button").first();
   assert.equal(await left.evaluate(b=>getComputedStyle(b).userSelect),"none");
   await left.hover();

@@ -1,8 +1,8 @@
 import {getIdentity,readSaved,save,removeSaved,normalizeCode} from "../session.js";
 import {levels,parts,shape,allowed,anchors,snap,removal,glueable,blockId,STEP,LIMIT} from "./core.js";
-import {race,tick,results,field} from "./race.js";
+import {race,tick,results,field} from "./race.js?v=duck1";
 import {tile,outline} from "./objects.js";
-import {palette,blank,smile,face,icon,paint,cover} from "./art.js";
+import {palette,blank,smile,face,icon,paint,cover} from "./art.js?v=duck1";
 import {Room,connect,watch,link} from "./network.js";
 
 const app=document.querySelector("#app"), message=document.querySelector("#message");
@@ -415,7 +415,7 @@ function build() {
 }
 function controller() {
   const peer=peers.get(identity.id), stage=room.stage;
-  const keys={left:false,right:false,jump:false,fast:false,jumpId:0,stage};
+  const keys={left:false,right:false,jump:false,crouch:false,fast:false,jumpId:0,stage};
   const pad=el("div","controls"), status=el("small","",connection());
   status.id="connection";
   const cross=el("div","pad"), actions=el("div","race-actions");
@@ -427,11 +427,12 @@ function controller() {
       keys[name]=down;
       buttons[name].classList.toggle("held",down);
     }
+    for(const key of cross.querySelectorAll("[data-action]")) key.classList.toggle("held",keys[key.dataset.action]);
     peer.send(keys);
   }
   function release(id) { if(pointers.delete(id)) update(); }
   function clear() { pointers.clear(); buttons.fast.setAttribute("aria-pressed","false"); update(); }
-  for(const [key,label,cls] of [["left","←",""],["right","→",""],["fast","Sprint","mint"],["jump","Sprung","primary"]]) {
+  for(const [key,label,cls] of [["left","←",""],["right","→",""],["fast","Sprint","mint"],["jump","Sprung","primary"],["crouch","Ducken","crouch"]]) {
     const b=buttons[key]=cls?btn(label,null,cls):directionButton(key,label);
     b.onpointerdown=e=>{
       e.preventDefault();
@@ -452,7 +453,7 @@ function controller() {
     b.oncontextmenu=e=>e.preventDefault();
     (cls?actions:cross).append(b);
   }
-  for(const [dir,action,label] of [["up","jump","Springen"],["down","fast","Sprint halten"]]) {
+  for(const [dir,action,label] of [["up","jump","Springen"],["down","crouch","Ducken halten"]]) {
     const b=directionButton(dir,label);
     b.onpointerdown=e=>{
       e.preventDefault();
@@ -461,18 +462,19 @@ function controller() {
       update();
     };
     b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>release(e.pointerId);
+    b.dataset.action=action;
     cross.append(b);
   }
   pad.append(cross,actions);
   buttons.fast.setAttribute("aria-pressed","false");
-  const names={ArrowLeft:"left",ArrowRight:"right",Space:"jump",ArrowUp:"jump",ShiftLeft:"fast"};
+  const names={ArrowLeft:"left",ArrowRight:"right",Space:"jump",ArrowUp:"jump",ArrowDown:"crouch",ShiftLeft:"fast"};
   function keyboard(e) {
     if(!names[e.code] || e.repeat) return;
     e.preventDefault();
     if(e.type==="keyup") release(e.code);
     else {pointers.set(e.code,names[e.code]); update();}
   }
-  show(el("section","driver",row(heading(),status,full()),person(me()),pad,p("Oben springt, unten hältst du den Sprint. Die Sprinttaste schaltet ihn dauerhaft ein oder aus.")));
+  show(el("section","driver",row(heading(),status,full()),person(me()),pad,p("Oben springen · Unten zum Ducken halten · Sprint per Tipp umschalten")));
   addEventListener("keydown",keyboard);
   addEventListener("keyup",keyboard);
   const unguard=guardControls(clear);
@@ -577,7 +579,7 @@ function screen(fresh) {
     }
     if(!running || done) { commit(); return; }
     for(const input of inputs.values()) {
-      if(now-input.at>1300) Object.assign(input,{jump:false,tap:false,left:false,right:false,fast:false});
+      if(now-input.at>1300) Object.assign(input,{jump:false,tap:false,left:false,right:false,crouch:false,fast:false});
     }
     buffer+=Math.min(.1,(now-last)/1000); last=now;
     while(buffer>=STEP && !done) {

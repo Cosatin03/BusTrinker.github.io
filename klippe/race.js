@@ -71,19 +71,24 @@ export function field(room,t,spent=new Map(),rest=false) {
       if(active) effects.push(zone);
     }
     function shot(period,speed,right,down) {
-      const age=t%period, key="shot"+p.index;
-      if(t<(spent.get(key)??0)) return;
-      // A projectile inherits the muzzle position at launch, not its later motion.
-      const source=moving(room.blocks[p.index],t-age);
-      const x=source.x+0.5+right*(0.5+age*speed);
-      const y=source.y+0.5+down*(0.5+age*speed);
-      const ball={...p,x:x-0.26,y:y-0.26,w:0.52,h:0.52};
-      if(x<6 || x>26 || solids.some(s=>contact(s,ball))) {
-        spent.set(key,t-age+period);
-        return;
+      // Firing cadence and lifetime are independent. Multiple rounds may be in flight.
+      const oldest=Math.max(0,Math.ceil((t-(right?WIDTH:HEIGHT)/speed)/period));
+      for(let n=Math.floor(t/period);n>=oldest;n--) {
+        const shotId="shot:"+p.index+":"+n;
+        if(spent.has(shotId)) continue;
+        const launch=n*period, distance=0.5+(t-launch)*speed;
+        const source=moving(room.blocks[p.index],launch);
+        const x=source.x+0.5+right*distance;
+        const y=source.y+0.5+down*distance;
+        const ball={...p,shotId,x:x-0.26,y:y-0.26,w:0.52,h:0.52};
+        if(x<-.26 || x>WIDTH+.26 || y<-.26 || y>HEIGHT+.26) continue;
+        if(solids.some(s=>contact(s,ball))) {
+          spent.set(shotId,t);
+          continue;
+        }
+        effects.push(ball);
+        rays.push(ball);
       }
-      effects.push(ball);
-      rays.push(ball);
     }
     switch(p.kind) {
       case "fan": ray(4,1); break;
@@ -140,6 +145,11 @@ function move(p,input,state) {
     const [dx,dy]=direction(e.r);
     const x=p.x+p.w/2-e.x-e.w/2, y=p.y+p.h/2-e.y-e.h/2;
     if(parts[e.kind].hazard) {
+      if(e.shotId) {
+        if(state.spent.has(e.shotId)) continue;
+        state.spent.set(e.shotId,t);
+        state.field.rays=state.field.rays.filter(ray=>ray!==e);
+      }
       if(t<p.immune) continue;
       if(e.kind==="mine") state.spent.set(e.index,t);
       if(p.shield) { p.shield=false; p.immune=t+1.5; }

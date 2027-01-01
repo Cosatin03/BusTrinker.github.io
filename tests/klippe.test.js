@@ -315,3 +315,27 @@ test("a shield consumes the projectile before it hits a second runner",()=>{
   assert.equal(state.runners[1].done,false);
   assert.equal(state.field.rays.length,0);
 });
+
+test("crouch keeps feet planted, blocks sprint and jump, checks headroom",()=>{
+  const state=race(setup()),p=state.runners[0],feet=p.y+p.h;
+  const keys={crouch:true,right:true,fast:true,jump:true},inputs=new Map([[p.id,keys]]);
+  p.vx=9;
+  for(let i=0;i<30;i++) tick(state,inputs);
+  assert.equal(p.x,0.25);
+  assert.equal(p.h,0.8);
+  assert.equal(p.y+p.h,feet);
+  state.room.blocks.push(shape("step",0,feet-2));
+  inputs.clear();
+  tick(state,inputs);
+  assert.ok(p.crouched);
+  state.room.blocks=[];
+  tick(state,inputs);
+  assert.equal(p.h,1.25);
+  assert.equal(p.y+p.h,feet);
+});
+test("crouching on ice preserves momentum but cannot accelerate",()=>{
+  const state=race(setup()),p=state.runners[0];
+  Object.assign(p,{surface:"ice",vx:5});
+  tick(state,new Map([[p.id,{crouch:true,right:true}]]));
+  assert.ok(p.vx>4.9 && p.vx<5 && p.x>0.25);
+});

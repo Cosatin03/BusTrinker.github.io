@@ -171,19 +171,19 @@ html,body { touch-action:manipulation }
 .pad {
   --key:#354e71;
   width: min(58vw,210px); aspect-ratio:1; margin:auto; position:relative;
-  display:grid; grid-template:repeat(3,minmax(0,1fr))/repeat(3,minmax(0,1fr));
+  display:block;
   border-radius:50%; background:radial-gradient(circle,#213753 59%,#0d192f 61%,#142540 69%,#476381 70%);
   box-shadow:0 4px 0 #091427; isolation:isolate;
 }
 .pad::before,.pad::after { content:""; position:absolute; pointer-events:none }
 .pad::before { inset:33%; background:var(--key); z-index:-1 }
 .pad::after { inset:41%; background:#162b43; border-radius:50%; box-shadow:inset 0 2px 3px #081122,0 1px #537597 }
-.pad .up { grid-area:1/2; --angle:0deg }
-.pad .right { grid-area:2/3; --angle:90deg }
-.pad .down { grid-area:3/2; --angle:180deg }
-.pad .left { grid-area:2/1; --angle:270deg }
+.pad .up { left:33.333%; top:0; --angle:0deg }
+.pad .right { left:66.666%; top:33.333%; --angle:90deg }
+.pad .down { left:33.333%; top:66.666%; --angle:180deg }
+.pad .left { left:0; top:33.333%; --angle:270deg }
 :is(.builder,.driver) .pad button.direction {
-  width:100%; height:100%; min-height:0; margin:0; padding:0;
+  position:absolute; width:33.333%; height:33.333%; min-height:0; margin:0; padding:0;
   display:grid; place-items:center; background:var(--key);
   border:1px solid #6280a0; border-bottom:none; border-radius:27% 27% 0 0;
   transform:rotate(var(--angle)); box-shadow:inset 0 3px #456384; touch-action:none;
@@ -195,12 +195,14 @@ html,body { touch-action:manipulation }
 :is(.builder,.driver) .pad button.direction:is(:active,.held) { background:#167e77; box-shadow:inset 0 3px #0f5252 }
 .controls,.race-actions { display:flex; align-items:center; justify-content:space-between; gap:3vw }
 .controls .pad { margin:0; width:min(42vw,230px) }
-.race-actions { gap:2vw }
-.driver .race-actions button { padding:0; width:min(20vw,31dvh); aspect-ratio:1; border-radius:50%; font-size:clamp(13px,3vw,32px) }
-.driver .race-actions button.primary { width:min(24vw,39dvh); margin-bottom:5dvh }
+.race-actions { display:grid; grid-template-columns:auto auto; gap:clamp(8px,2dvh,18px) }
+.driver .race-actions button { padding:0; width:min(22vw,35dvh); height:min(13vw,21dvh); border-radius:22px; font-size:clamp(13px,2.7vw,28px) }
+.driver .race-actions button.primary { grid-area:1/2/3/3; width:min(24vw,39dvh); height:auto; aspect-ratio:1; border-radius:50% }
 .driver .race-actions button[aria-pressed=true] { background:#7ce6c9 }
 @media(orientation:landscape) {
   .builder .pad { grid-area:2/1; width:min(100%,61dvh) }
   .controls .pad { width:min(34vw,62dvh) }
   .driver .controls { min-height:0 }
 }
+
+.driver .race-actions .crouch.held { background:#80efd1; color:#102039 }

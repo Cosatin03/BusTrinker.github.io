@@ -117,8 +117,23 @@ export function race(room) {
 }
 function move(p,input,state) {
   const {solids,effects}=state.field, t=state.t;
-  const dir=Number(!!input.right)-Number(!!input.left);
+  // Keep the feet fixed and only stand when the space above is clear.
+  if(input.crouch && p.ground && !p.crouched) {
+    p.crouched=true;
+    p.y+=p.h-0.8;
+    p.h=0.8;
+  } else if(p.crouched && !input.crouch) {
+    const head={x:p.x,y:p.y+p.h-1.25,w:p.w,h:1.25-p.h};
+    if(head.y>=0 && !solids.some(b=>b.kind!=="cloud" && overlap(head,b))) {
+      p.crouched=false;
+      p.y=head.y;
+      p.h=1.25;
+    }
+  }
+  const dir=p.crouched?0:Number(!!input.right)-Number(!!input.left);
+  if(p.crouched && p.ground && p.surface!=="ice") p.vx=0;
   if(input.tap || (input.jump && !p.held)) p.buffer=0.13;
+  if(p.crouched) p.buffer=0;
   p.held=!!input.jump;
   if(p.buffer>0 && (p.coyote>0 || p.wall || p.wing)) {
     if(p.coyote<=0) {
@@ -181,7 +196,7 @@ function move(p,input,state) {
     }
   }
   const ride=solids.find(b=>p.ground && b.index!=null && b.index===p.ride);
-  const sx=dt*(clamp(p.vx,-20,20)+(surface==="belt"?p.belt:0))+(ride?.dx||0);
+  const sx=dt*(clamp(p.vx,-20,20)+(surface==="belt" && !p.crouched?p.belt:0))+(ride?.dx||0);
   p.x=clamp(p.x+sx,0,WIDTH-p.w);
   p.wall=0;
   for(const b of solids) {

@@ -345,7 +345,8 @@ function build() {
   function releasePad() { clearTimeout(repeat); }
   for(const [s,x,y] of [["↑",0,-1],["←",-1,0],["→",1,0],["↓",0,1]]) {
     const step=()=>move(cursor.x+x,cursor.y+y);
-    const key=btn(s,e=>{if(!e.detail) step();});
+    const key=btn(s,null);
+    key.onkeydown=e=>{ if(e.key==="Enter" || e.key===" ") {e.preventDefault();step();} };
     key.onpointerdown=e=>{
       if(!e.isPrimary || e.button!==0) return;
       e.preventDefault();

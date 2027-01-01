@@ -157,6 +157,7 @@ try {
     })));
   }
   await winner.locator(".pad button").last().tap();
+  console.log("Builder",await winner.locator(".builder").innerText(),errors);
   await winner.getByText("Setzen",{exact:true}).tap();
   await winner.getByText("Bereit zum Start").waitFor();
   await loser.getByText("Haftet an Fähre.",{exact:true}).waitFor();

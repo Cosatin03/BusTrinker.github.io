@@ -287,3 +287,9 @@ test("black hole core kills and credits its owner, glue works on terrain",()=>{
   tick(state,new Map());
   assert.equal(state.runners[0].killer,"B");
 });
+
+test("only the screen can choose the match settings and start",()=>{
+  const r=transition(lobby("tv"),"A",join("A"));
+  assert.throws(()=>act(r,"A","start",start));
+  assert.equal(act(r,"tv","start",start).phase,"pick");
+});

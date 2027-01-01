@@ -123,6 +123,17 @@ try {
     await phone.getByText("Beitreten  →",{exact:true}).tap();
     await phone.locator(".code").waitFor();
   }));
+  for(const phone of phones) assert.equal(await phone.locator("select").count(),0);
+  await a.getByText("Vollbild",{exact:true}).tap();
+  await a.waitForFunction(()=>!!document.fullscreenElement);
+  await a.getByText("Verkleinern",{exact:true}).tap();
+  await a.waitForFunction(()=>!document.fullscreenElement);
+  async function checkCross(phone) {
+    const [up,left,right,down]=await Promise.all(["up","left","right","down"].map(dir=>
+      phone.locator(".pad ."+dir).boundingBox()));
+    assert.ok(up.y<left.y && left.y<down.y && left.x<up.x && up.x<right.x);
+    assert.ok(Math.abs(up.x-down.x)<1 && Math.abs(left.y-right.y)<1);
+  }
   const current=()=>db.read("rooms/"+code).value;
   assert.equal(current().players.length,2);
   assert.ok(current().players.every(p=>/^0*10*$/.test(p.face)));
@@ -149,6 +160,7 @@ try {
   await a.locator(".pad").waitFor();
   for(const phone of phones) {
     await fit(phone);
+    await checkCross(phone);
     const [left,map,right]=await Promise.all([".pad",".board",".actions"].map(s=>phone.locator(s).boundingBox()));
     assert.ok(left.x+left.width<=map.x && map.x+map.width<=right.x+1);
     assert.ok(await phone.evaluate(()=>[...document.querySelectorAll(".builder button")].every(b=>{
@@ -172,13 +184,15 @@ try {
   await b.getByText("Über Firebase").waitFor();
   await fit(a);
   await screen.screenshot({path:resolve(results,"klippe-race.png")});
+  await checkCross(a);
+  await checkCross(b);
   const left=a.locator(".controls button").first();
   assert.equal(await left.evaluate(b=>getComputedStyle(b).userSelect),"none");
   await left.hover();
   await a.mouse.down();
-  await a.locator(".controls .down").waitFor();
+  await a.locator(".controls .held").waitFor();
   await a.evaluate(()=>window.dispatchEvent(new Event("orientationchange")));
-  assert.equal(await a.locator(".controls .down").count(),0);
+  assert.equal(await a.locator(".controls .held").count(),0);
   await a.mouse.up();
   await Promise.all(phones.map(async phone=>{
     const box=await phone.locator(".controls button").nth(1).boundingBox();

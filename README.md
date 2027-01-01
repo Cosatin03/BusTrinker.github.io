@@ -118,7 +118,7 @@ die Schluckmenge nicht automatisch. Alle Aufgaben lassen sich ohne Strafe übers
 
 ### Kritzelklippe
 
-[Kritzelklippe](kritzelklippe.html) ist ein Online-Plattformer für ein gemeinsames Spielfeld und ein bis sechs Handys. Der Fernseher oder das Tablet erstellt den Raum. Das erste Handy kann Strecke, Rundenzahl und Fortsetzung steuern. Die Eingaben funktionieren per Touch und mit Pfeiltasten, Leertaste und linker Umschalttaste.
+[Kritzelklippe](kritzelklippe.html) ist ein Online-Plattformer für ein gemeinsames Spielfeld und ein bis sechs Handys. Der Fernseher oder das Tablet erstellt den Raum. Strecke, Rundenlimit und Punkteziel werden ausschließlich am Spielfeld eingestellt. Die Eingaben funktionieren per Touch und mit Pfeiltasten, Leertaste und linker Umschalttaste.
 
 Das Spiel nutzt die vorhandene Firebase-Konfiguration und eine eigene Schemaversion `klippe-1` unter `rooms/{code}`. Beitritt, Teilwahl, Bau und Punkte werden in Transaktionen geprüft. Entscheidend für die Teilwahl ist der erste erfolgreiche Commit. Das Spielfeld simuliert das Rennen mit 120 Schritten pro Sekunde und bestätigt das Ergebnis einmal pro Phase. Die Gerätekennung und der 16×16-Kopf bleiben im Browser. Das Spielfeld muss während der Partie geöffnet bleiben. Es sichert Läufe im Tab-Speicher. Wenn der Tab beim Neuladen keinen Zwischenstand mehr hat, beginnt die laufende Phase neu.
 
